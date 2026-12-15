@@ -2,6 +2,8 @@
 
 #include <Arduino.h>
 
+#include "sensors/gp2y1010.h"
+
 enum class EnvironmentSource : uint8_t {
   NONE,
   DHT22,
@@ -17,4 +19,10 @@ struct EnvironmentReading {
   bool co2Valid = false;
 
   EnvironmentSource temperatureHumiditySource = EnvironmentSource::NONE;
+
+  float dustEstimateUgM3 = NAN;
+  uint16_t dustAdcCounts = 0;
+  uint16_t dustAdcMv = 0;
+  bool dustRawValid = false;
+  DustQuality dustQuality = DustQuality::UNAVAILABLE;
 };

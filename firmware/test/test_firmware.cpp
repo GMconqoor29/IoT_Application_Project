@@ -11,6 +11,7 @@
 #include "config.h"
 #include "connectivity/connectivity.h"
 #include "sensors/environment_sensor.h"
+#include "sensors/gp2y1010.h"
 #include "sensors/scd40.h"
 #include "sensors/sensor_types.h"
 #include "system/device_config.h"
@@ -61,6 +62,11 @@ namespace MockArduinoState {
 unsigned long currentMillis = 1000;
 time_t currentEpoch = 1762583400;  // 2025-11-08T06:30:00Z (>= 1760000000)
 bool ntpSyncShouldSucceed = true;
+uint16_t mockAdcCounts = 0;
+uint16_t mockAdcMv = 0;
+uint16_t mockAdcOffMv = 0;
+bool lastDigitalLow = false;
+int ledPulseCount = 0;
 }  // namespace MockArduinoState
 
 // Override libc time() so TelemetryBuilder::getIsoTimestamp() reads deterministic mock epoch
@@ -88,6 +94,11 @@ void resetAllMocks() {
   MockArduinoState::currentMillis = 1000;
   MockArduinoState::currentEpoch = 1762583400;
   MockArduinoState::ntpSyncShouldSucceed = true;
+  MockArduinoState::mockAdcCounts = 0;
+  MockArduinoState::mockAdcMv = 0;
+  MockArduinoState::mockAdcOffMv = 0;
+  MockArduinoState::lastDigitalLow = false;
+  MockArduinoState::ledPulseCount = 0;
 }
 
 #define ASSERT_TRUE(cond)                                                                 \
@@ -194,6 +205,51 @@ bool test_scd40_data_ready_and_measurement_crc() {
   return true;
 }
 
+// ================= 2B. GP2Y1010AU0F DRIVER TESTS =================
+
+bool test_gp2y1010_clean_elevated_clipped_and_open() {
+  Gp2y1010 dust(DUST_LED_PIN, DUST_ADC_PIN);
+  dust.begin();
+
+  // 1. Clean-air baseline (~775 mV) -> VALID, 0.0 ug/m3, 10 pulses
+  MockArduinoState::mockAdcCounts = 795;
+  MockArduinoState::mockAdcMv = 775;
+  MockArduinoState::mockAdcOffMv = 10;
+  DustReading clean = dust.read();
+  ASSERT_EQ(clean.quality, DustQuality::VALID);
+  ASSERT_TRUE(clean.rawValid);
+  ASSERT_EQ(clean.adcCounts, static_cast<uint16_t>(795));
+  ASSERT_EQ(clean.adcMv, static_cast<uint16_t>(775));
+  ASSERT_EQ(clean.offMv, static_cast<uint16_t>(10));
+  ASSERT_NEAR(clean.estimateUgM3, 0.0f, 0.05f);
+  ASSERT_EQ(MockArduinoState::ledPulseCount, 10);
+
+  // 2. Elevated dust (1275 mV = +500 mV above 775 mV Voc -> 100.0 ug/m3)
+  MockArduinoState::mockAdcCounts = 1480;
+  MockArduinoState::mockAdcMv = 1275;
+  DustReading elevated = dust.read();
+  ASSERT_EQ(elevated.quality, DustQuality::VALID);
+  ASSERT_NEAR(elevated.estimateUgM3, 100.0f, 0.05f);
+
+  // 3. Clipped ADC (>= 3100 mV) -> INVALID, estimate is NAN, raw preserved
+  MockArduinoState::mockAdcCounts = 4095;
+  MockArduinoState::mockAdcMv = 3300;
+  DustReading clipped = dust.read();
+  ASSERT_EQ(clipped.quality, DustQuality::INVALID);
+  ASSERT_TRUE(clipped.rawValid);
+  ASSERT_EQ(clipped.adcMv, static_cast<uint16_t>(3300));
+  ASSERT_TRUE(isnan(clipped.estimateUgM3));
+
+  // 4. Open / disconnected wire (< 150 mV) -> UNAVAILABLE, estimate is NAN
+  MockArduinoState::mockAdcCounts = 0;
+  MockArduinoState::mockAdcMv = 0;
+  DustReading open = dust.read();
+  ASSERT_EQ(open.quality, DustQuality::UNAVAILABLE);
+  ASSERT_TRUE(open.rawValid);
+  ASSERT_TRUE(isnan(open.estimateUgM3));
+  return true;
+}
+
 // ================= 3. ENVIRONMENT SENSOR TESTS =================
 
 void queueValidScd40Sample(uint16_t co2Ppm, float tempC, float humPct) {
@@ -214,6 +270,9 @@ bool test_environment_sensor_dht22_primary_with_scd40_co2() {
 
   DHT::mockTemperature = 26.4f;
   DHT::mockHumidity = 63.2f;
+  MockArduinoState::mockAdcCounts = 1120;
+  MockArduinoState::mockAdcMv = 875;
+  MockArduinoState::mockAdcOffMv = 9;
   queueValidScd40Sample(720, 27.1f, 61.0f);
 
   EnvironmentReading reading = env.read();
@@ -223,6 +282,11 @@ bool test_environment_sensor_dht22_primary_with_scd40_co2() {
   ASSERT_NEAR(reading.humidityPct, 63.2f, 0.01f);
   ASSERT_TRUE(reading.co2Valid);
   ASSERT_EQ(reading.co2Ppm, static_cast<uint16_t>(720));
+  ASSERT_EQ(reading.dustQuality, DustQuality::VALID);
+  ASSERT_TRUE(reading.dustRawValid);
+  ASSERT_EQ(reading.dustAdcCounts, static_cast<uint16_t>(1120));
+  ASSERT_EQ(reading.dustAdcMv, static_cast<uint16_t>(875));
+  ASSERT_NEAR(reading.dustEstimateUgM3, 20.0f, 0.05f);
   return true;
 }
 
@@ -407,6 +471,11 @@ bool test_telemetry_builder_boot_sequence_and_synced_json() {
   reading.temperatureHumiditySource = EnvironmentSource::DHT22;
   reading.co2Ppm = 680;
   reading.co2Valid = true;
+  reading.dustEstimateUgM3 = 18.5f;
+  reading.dustAdcCounts = 1120;
+  reading.dustAdcMv = 868;
+  reading.dustRawValid = true;
+  reading.dustQuality = DustQuality::VALID;
 
   String json1 = builder.buildJson(reading, 10000, 30);
   String json2 = builder.buildJson(reading, 40000, 30);
@@ -418,6 +487,11 @@ bool test_telemetry_builder_boot_sequence_and_synced_json() {
   ASSERT_TRUE(json1.str().find("\"timeQuality\":\"SYNCED\"") != std::string::npos);
   ASSERT_TRUE(json1.str().find("\"measuredAt\":\"2025-11-08T06:30:00Z\"") != std::string::npos);
   ASSERT_TRUE(json1.str().find("\"sht30\":\"VALID\"") != std::string::npos);
+  ASSERT_TRUE(json1.str().find("\"dust\":\"VALID\"") != std::string::npos);
+  ASSERT_TRUE(json1.str().find("\"dustEstimateUgM3\":18.5") != std::string::npos);
+  ASSERT_TRUE(json1.str().find("\"dustAdcCounts\":1120") != std::string::npos);
+  ASSERT_TRUE(json1.str().find("\"dustAdcMv\":868") != std::string::npos);
+  ASSERT_TRUE(json1.str().find("\"dustId\":\"gp2y-bench-v1\"") != std::string::npos);
 
   ASSERT_TRUE(json2.str().find("\"messageId\":\"AIRSENSE-001:b7f3a901:100001\"") !=
               std::string::npos);
@@ -439,6 +513,10 @@ bool test_telemetry_builder_unsynced_and_sensor_fault() {
 
   EnvironmentReading invalidReading;
   invalidReading.temperatureHumidityValid = false;
+  invalidReading.dustQuality = DustQuality::INVALID;
+  invalidReading.dustRawValid = true;
+  invalidReading.dustAdcCounts = 4095;
+  invalidReading.dustAdcMv = 3300;
 
   String json = builder.buildJson(invalidReading, 15000, 30);
   ASSERT_TRUE(json.str().find("\"measuredAt\":null") != std::string::npos);
@@ -446,6 +524,10 @@ bool test_telemetry_builder_unsynced_and_sensor_fault() {
   ASSERT_TRUE(json.str().find("\"temperatureC\":null") != std::string::npos);
   ASSERT_TRUE(json.str().find("\"humidityPct\":null") != std::string::npos);
   ASSERT_TRUE(json.str().find("\"sht30\":\"INVALID\"") != std::string::npos);
+  ASSERT_TRUE(json.str().find("\"dustEstimateUgM3\":null") != std::string::npos);
+  ASSERT_TRUE(json.str().find("\"dust\":\"INVALID\"") != std::string::npos);
+  ASSERT_TRUE(json.str().find("\"dustId\":null") != std::string::npos);
+  ASSERT_TRUE(json.str().find("\"dustAdcMv\":3300") != std::string::npos);
   return true;
 }
 
@@ -461,6 +543,11 @@ int main(int argc, char **argv) {
     reading.humidityPct = 62.0f;
     reading.temperatureHumidityValid = true;
     reading.temperatureHumiditySource = EnvironmentSource::DHT22;
+    reading.dustEstimateUgM3 = 18.5f;
+    reading.dustAdcCounts = 1120;
+    reading.dustAdcMv = 868;
+    reading.dustRawValid = true;
+    reading.dustQuality = DustQuality::VALID;
     std::cout << builder.buildJson(reading, 30000, 30).str() << std::endl;
     return 0;
   }
@@ -484,6 +571,8 @@ int main(int argc, char **argv) {
   runTest("SCD40: I2C initialization & NACK handling", test_scd40_begin_and_nack_handling);
   runTest("SCD40: data ready status & CRC-8 measurement validation",
           test_scd40_data_ready_and_measurement_crc);
+  runTest("GP2Y1010AU0F: clean, elevated, clipped, and open-wire readings",
+          test_gp2y1010_clean_elevated_clipped_and_open);
   runTest("EnvironmentSensor: DHT22 primary + SCD40 CO2 acquisition",
           test_environment_sensor_dht22_primary_with_scd40_co2);
   runTest("EnvironmentSensor: automatic SCD40 fallback when DHT22 fails",

@@ -7,7 +7,8 @@
 
 EnvironmentSensor::EnvironmentSensor()
     : dht(DHT_PIN, DHT_TYPE),
-      scd40(SCD40_ADDR) {}
+      scd40(SCD40_ADDR),
+      gp2y(DUST_LED_PIN, DUST_ADC_PIN) {}
 
 void EnvironmentSensor::begin() {
   dht.begin();
@@ -25,6 +26,11 @@ void EnvironmentSensor::begin() {
         "Kiem tra day SDA(%d), SCL(%d)\n",
         SCD40_ADDR, I2C_SDA_PIN, I2C_SCL_PIN);
   }
+
+  gp2y.begin();
+  logPrintf(
+      "[OK] Khoi tao cam bien bui GP2Y1010AU0F (LED->GPIO%d, Vo->GPIO%d)\n",
+      DUST_LED_PIN, DUST_ADC_PIN);
 }
 
 bool EnvironmentSensor::isValidTemperature(float value) {
@@ -87,6 +93,36 @@ bool EnvironmentSensor::readScd40(Scd40Reading &reading) {
 }
 
 
+void EnvironmentSensor::readDust(EnvironmentReading &result) {
+  const DustReading dust = gp2y.read();
+  result.dustAdcCounts = dust.adcCounts;
+  result.dustAdcMv = dust.adcMv;
+  result.dustRawValid = dust.rawValid;
+  result.dustQuality = dust.quality;
+  result.dustEstimateUgM3 = dust.estimateUgM3;
+
+  if (dust.quality == DustQuality::VALID) {
+    logPrintf(
+        "[GP2Y] ADC: %u | Vo: %u mV (off: %u mV) | Dust: %.1f ug/m3\n",
+        static_cast<unsigned>(dust.adcCounts),
+        static_cast<unsigned>(dust.adcMv),
+        static_cast<unsigned>(dust.offMv),
+        dust.estimateUgM3);
+  } else if (dust.quality == DustQuality::INVALID) {
+    logPrintf(
+        "[GP2Y] Tin hieu ADC bi bao hoa (%u mV >= %d mV) -> INVALID\n",
+        static_cast<unsigned>(dust.adcMv),
+        DUST_CLIP_MV);
+  } else {
+    logPrintf(
+        "[GP2Y] Khong phat hien tin hieu (%u mV < %d mV, kiem tra day GPIO%d/GPIO%d)\n",
+        static_cast<unsigned>(dust.adcMv),
+        DUST_MIN_VALID_MV,
+        DUST_LED_PIN,
+        DUST_ADC_PIN);
+  }
+}
+
 EnvironmentReading EnvironmentSensor::read() {
   EnvironmentReading result;
 
@@ -127,6 +163,9 @@ EnvironmentReading EnvironmentSensor::read() {
           "cho Telemetry\n");
     }
   }
+
+  // 3. GP2Y1010AU0F optical dust sensor.
+  readDust(result);
 
   return result;
 }

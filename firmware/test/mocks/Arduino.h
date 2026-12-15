@@ -12,6 +12,22 @@
 #include <vector>
 
 #define PROGMEM
+#define OUTPUT 1
+#define LOW 0
+#define HIGH 1
+
+#ifdef _WIN32
+inline struct tm *gmtime_r(const time_t *timer, struct tm *buf) {
+  return gmtime_s(buf, timer) == 0 ? buf : nullptr;
+}
+#endif
+
+enum adc_attenuation_t {
+  ADC_0db = 0,
+  ADC_2_5db = 1,
+  ADC_6db = 2,
+  ADC_11db = 3
+};
 
 using std::isnan;
 
@@ -166,10 +182,34 @@ namespace MockArduinoState {
 extern unsigned long currentMillis;
 extern time_t currentEpoch;
 extern bool ntpSyncShouldSucceed;
+extern uint16_t mockAdcCounts;
+extern uint16_t mockAdcMv;
+extern uint16_t mockAdcOffMv;
+extern bool lastDigitalLow;
+extern int ledPulseCount;
 }  // namespace MockArduinoState
 
 inline unsigned long millis() { return MockArduinoState::currentMillis; }
 inline void delay(unsigned long ms) { MockArduinoState::currentMillis += ms; }
+inline void delayMicroseconds(unsigned int /*us*/) {}
+inline void pinMode(uint8_t /*pin*/, uint8_t /*mode*/) {}
+inline void digitalWrite(uint8_t /*pin*/, uint8_t val) {
+  if (val == LOW) {
+    MockArduinoState::lastDigitalLow = true;
+  } else {
+    if (MockArduinoState::lastDigitalLow) {
+      MockArduinoState::ledPulseCount++;
+    }
+    MockArduinoState::lastDigitalLow = false;
+  }
+}
+inline void analogReadResolution(uint8_t /*bits*/) {}
+inline void analogSetPinAttenuation(uint8_t /*pin*/, adc_attenuation_t /*atten*/) {}
+inline uint16_t analogRead(uint8_t /*pin*/) { return MockArduinoState::mockAdcCounts; }
+inline uint32_t analogReadMilliVolts(uint8_t /*pin*/) {
+  return MockArduinoState::lastDigitalLow ? MockArduinoState::mockAdcMv
+                                          : MockArduinoState::mockAdcOffMv;
+}
 
 inline void configTime(long /*gmtOffset_sec*/, int /*daylightOffset_sec*/,
                        const char * /*server1*/, const char * /*server2*/) {}

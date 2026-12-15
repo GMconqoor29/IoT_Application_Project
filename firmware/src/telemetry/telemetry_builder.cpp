@@ -95,15 +95,32 @@ String TelemetryBuilder::buildJson(
     }
 
     values["gasRelative"] = nullptr;
-    values["dustEstimateUgM3"] = nullptr;
 
-    // Raw ADC evidence (sensors not connected yet)
+    const bool dustValid =
+        reading.dustQuality == DustQuality::VALID &&
+        !isnan(reading.dustEstimateUgM3) &&
+        reading.dustEstimateUgM3 >= 0.0f &&
+        reading.dustRawValid;
+
+    if (dustValid) {
+        values["dustEstimateUgM3"] = reading.dustEstimateUgM3;
+    } else {
+        values["dustEstimateUgM3"] = nullptr;
+    }
+
+    // Raw ADC evidence
     JsonObject raw = doc["raw"].to<JsonObject>();
 
     raw["gasAdcCounts"] = nullptr;
     raw["gasAdcMv"] = nullptr;
-    raw["dustAdcCounts"] = nullptr;
-    raw["dustAdcMv"] = nullptr;
+
+    if (reading.dustRawValid) {
+        raw["dustAdcCounts"] = reading.dustAdcCounts;
+        raw["dustAdcMv"] = reading.dustAdcMv;
+    } else {
+        raw["dustAdcCounts"] = nullptr;
+        raw["dustAdcMv"] = nullptr;
+    }
 
     // Sensor quality
     JsonObject quality = doc["quality"].to<JsonObject>();
@@ -113,14 +130,25 @@ String TelemetryBuilder::buildJson(
         : "INVALID";
 
     quality["mq135"] = "UNAVAILABLE";
-    quality["dust"] = "UNAVAILABLE";
+
+    if (dustValid) {
+        quality["dust"] = "VALID";
+    } else if (reading.dustQuality == DustQuality::INVALID) {
+        quality["dust"] = "INVALID";
+    } else {
+        quality["dust"] = "UNAVAILABLE";
+    }
 
     // Calibration references
     JsonObject calibration =
         doc["calibration"].to<JsonObject>();
 
     calibration["gasId"] = nullptr;
-    calibration["dustId"] = nullptr;
+    if (dustValid) {
+        calibration["dustId"] = DUST_CALIBRATION_ID;
+    } else {
+        calibration["dustId"] = nullptr;
+    }
 
     String json;
     serializeJson(doc, json);
