@@ -277,11 +277,7 @@ export default function History({ deviceId, demo, zone, preview, interval, onOpe
                     <td>{number(reading(m.telemetry, selected))}</td>
                     <td>{label(m.telemetry.quality[channel.sensor])}</td>
                     <td>
-                      {selected === 'gasRelative'
-                        ? m.telemetry.calibration.gasId || '—'
-                        : selected === 'dustEstimateUgM3'
-                          ? m.telemetry.calibration.dustId || '—'
-                          : '—'}
+                      {selected === 'dustEstimateUgM3' ? m.telemetry.calibration.dustId || '—' : '—'}
                     </td>
                   </tr>
                 ))}

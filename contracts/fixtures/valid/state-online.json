@@ -9,7 +9,7 @@
   "reportIntervalSec": 30,
   "sensorStatus": {
     "sht30": "VALID",
-    "mq135": "VALID",
+    "scd40": "VALID",
     "dust": "VALID"
   },
   "queueDepth": 0,

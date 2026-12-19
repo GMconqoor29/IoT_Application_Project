@@ -20,22 +20,23 @@ test('freshness expires without another server response and never clears to Norm
 test('quality is independent per channel; invalid values never become zero', () => {
   const fault = fixture('valid/telemetry-sensor-fault.json');
   assert.equal(reading(fault, 'temperatureC'), null);
-  assert.equal(reading(fault, 'gasRelative'), 1.08);
+  assert.equal(reading(fault, 'co2Ppm'), 702);
   assert.equal(reading(t, 'dustAdcMv'), 820);
   assert.equal(reading(t, 'dustEstimateUgM3'), null);
-  assert.equal(reading(fixture('valid/telemetry-warming-up.json'), 'gasRelative'), null);
+  assert.equal(reading(fixture('valid/telemetry-warming-up.json'), 'co2Ppm'), null);
 });
 test('charts retain invalid samples and break long gaps and calibration changes', () => {
-  const item = (seconds, calibration = t.calibration.gasId) => ({
+  const dust = fixture('valid/telemetry-dust-estimate.json');
+  const item = (seconds, calibration = dust.calibration.dustId) => ({
     telemetry: {
-      ...structuredClone(t),
-      measuredAt: new Date(Date.parse(t.measuredAt) + seconds * 1000).toISOString(),
-      calibration: { ...t.calibration, gasId: calibration },
+      ...structuredClone(dust),
+      measuredAt: new Date(Date.parse(dust.measuredAt) + seconds * 1000).toISOString(),
+      calibration: { ...dust.calibration, dustId: calibration },
     },
   });
   const rows = chartRows(
-    [item(0), item(30), item(150), item(180, 'new-baseline')],
-    'gasRelative',
+    [item(0), item(30), item(150), item(180, 'new-dust-fit')],
+    'dustEstimateUgM3',
     30,
   );
   assert.equal(rows.filter((r) => r.value === null).length, 2);
@@ -57,7 +58,7 @@ test('threshold payload uses exact editable fields, finite values and strict ord
   assert.equal(payload.warning.low, null);
   assert.equal('calibrationId' in payload, false);
   assert.throws(() => thresholdPayload({ ...rule, warning: { low: null, high: '' } }), /finite/);
-  assert.throws(() => thresholdPayload({ ...rule, recovery: { low: null, high: 1.2 } }), /ordered/);
+  assert.throws(() => thresholdPayload({ ...rule, recovery: { low: null, high: 1000 } }), /ordered/);
   assert.throws(
     () => thresholdPayload({ ...rule, alert: { low: null, high: Infinity } }),
     /finite/,

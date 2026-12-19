@@ -108,11 +108,7 @@ public class IngestionService {
       var context =
           new TrustedContext(
               profile,
-              repository.calibration(
-                  nullable(p.path("calibration").path("gasId")),
-                  in.deviceId(),
-                  profile.profileId(),
-                  "mq135"),
+              null,
               repository.calibration(
                   nullable(p.path("calibration").path("dustId")),
                   in.deviceId(),

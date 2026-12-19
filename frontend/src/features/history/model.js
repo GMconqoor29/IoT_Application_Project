@@ -6,12 +6,7 @@ export function chartRows(items, key, intervalSec) {
     if (t.timeQuality !== 'SYNCED' || !t.measuredAt) continue;
     const time = Date.parse(t.measuredAt);
     const previous = rows.at(-1);
-    const calibration =
-      key === 'gasRelative'
-        ? t.calibration.gasId
-        : key === 'dustEstimateUgM3'
-          ? t.calibration.dustId
-          : null;
+    const calibration = key === 'dustEstimateUgM3' ? t.calibration.dustId : null;
     if (
       previous &&
       (time - previous.time > Math.max(intervalSec, t.reportIntervalSec) * 1500 ||

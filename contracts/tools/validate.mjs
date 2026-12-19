@@ -40,7 +40,7 @@ export function validateTelemetry(text, { topic, registry, calibrations, now }) 
     return { ok: false, code: 'CONFIGURATION_ERROR', retryable: true,
       message: 'A complete, valid trusted ESP32-S3 acquisition profile is required.' };
   }
-  for (const [sensor, rawPrefix, calibrationKey] of [['mq135', 'gas', 'gasId'], ['dust', 'dust', 'dustId']]) {
+  for (const [sensor, rawPrefix, calibrationKey] of [['dust', 'dust', 'dustId']]) {
     const count = p.raw[`${rawPrefix}AdcCounts`];
     const mv = p.raw[`${rawPrefix}AdcMv`];
     if (count !== null && count > 2 ** device.resolutionBits - 1) {
@@ -57,17 +57,8 @@ export function validateTelemetry(text, { topic, registry, calibrations, now }) 
       if (!c || c.deviceId !== p.deviceId || c.sensor !== sensor) {
         return fail('INVALID_CALIBRATION', `Unknown or mismatched ${calibrationKey}.`);
       }
-      if (rawPrefix === 'gas' && (!(c.baselineAdcMv > 0) || !Number.isFinite(c.baselineAdcMv))) {
-        return fail('INVALID_CALIBRATION', 'Gas baseline must be finite and positive.');
-      }
       if (rawPrefix === 'dust' && p.values.dustEstimateUgM3 !== null && !c.conversionDocument) {
         return fail('INVALID_CALIBRATION', 'Dust estimate requires a documented conversion.');
-      }
-      if (rawPrefix === 'gas' && p.quality.mq135 === 'VALID') {
-        const expected = p.raw.gasAdcMv / c.baselineAdcMv;
-        if (Math.abs(p.values.gasRelative - expected) > 0.001) {
-          return fail('INVALID_CALIBRATION', 'gasRelative differs from ADC mV / baseline mV by more than 0.001.');
-        }
       }
     }
   }

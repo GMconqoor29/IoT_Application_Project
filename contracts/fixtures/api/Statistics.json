@@ -19,13 +19,13 @@
       "validCount": 1,
       "calibrationId": null
     },
-    "gasRelative": {
-      "unit": "ratio",
-      "min": 1.08,
-      "max": 1.08,
-      "mean": 1.08,
+    "co2Ppm": {
+      "unit": "ppm",
+      "min": 702,
+      "max": 702,
+      "mean": 702,
       "validCount": 1,
-      "calibrationId": "gas-baseline-001"
+      "calibrationId": null
     },
     "dustAdcMv": {
       "unit": "mV",

@@ -34,8 +34,8 @@ export default function Overview({
               </span>
             </div>
             <p className="reading-note">
-              {c.key === 'gasRelative'
-                ? `Recorded baseline: ${telemetry?.calibration.gasId || 'not available'}`
+              {c.key === 'co2Ppm'
+                ? 'True NDIR CO₂ · Sensirion SCD40'
                 : c.key === 'dustEstimateUgM3'
                   ? `Conversion: ${telemetry?.calibration.dustId || 'not available'}`
                   : c.key === 'dustAdcMv'
@@ -116,8 +116,8 @@ export default function Overview({
             </>
           )}
           <p className="sensor-caveat">
-            MQ-135 measures a general gas response, not CO₂ concentration. Dust readings are
-            experimental and do not establish official AQI.
+            CO₂ is measured directly by the SCD40 sensor. Dust readings are estimated from the
+            GP2Y1010AU0F optical sensor and do not establish official AQI.
           </p>
         </article>
       </section>

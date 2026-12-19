@@ -25,25 +25,25 @@ class PolicyTest {
   }
 
   Measurement reading(JsonNode p, Instant measured) {
-    return new Measurement(p, now, measured, 30, "simulator-s3-001", "gas-baseline-001", null);
+    return new Measurement(p, now, measured, 30, "simulator-s3-001", null, null);
   }
 
   List<Rule> rules() {
     var result = new ArrayList<Rule>();
-    for (String parameter : List.of("temperatureC", "humidityPct", "gasRelative", "dustAdcMv")) {
-      boolean gas = parameter.equals("gasRelative");
+    for (String parameter : List.of("temperatureC", "humidityPct", "co2Ppm", "dustAdcMv")) {
+      boolean co2 = parameter.equals("co2Ppm");
       result.add(
           new Rule(
               parameter,
               "AIRSENSE-001",
               parameter,
-              "test",
-              gas ? "gas-baseline-001" : null,
+              co2 ? "ppm" : "test",
+              null,
               1,
               "UPPER",
-              new Bounds(null, new BigDecimal(gas ? "1.2" : "2000")),
-              new Bounds(null, new BigDecimal(gas ? "1.3" : "2500")),
-              new Bounds(null, new BigDecimal(gas ? "1.15" : "1500")),
+              new Bounds(null, new BigDecimal(co2 ? "1000" : "2000")),
+              new Bounds(null, new BigDecimal(co2 ? "1500" : "2500")),
+              new Bounds(null, new BigDecimal(co2 ? "900" : "1500")),
               true,
               "simulator-s3-001"));
     }
@@ -71,21 +71,21 @@ class PolicyTest {
     var evaluator = new ConditionEvaluator();
     var p = (ObjectNode) fixture("valid/telemetry-normal.json");
     assertEquals("NORMAL", evaluator.evaluate(reading(p, now), true, rules()).condition());
-    ((ObjectNode) p.path("values")).put("gasRelative", 1.3);
+    ((ObjectNode) p.path("values")).put("co2Ppm", 1600);
     var alert = evaluator.evaluate(reading(p, now), true, rules());
     assertEquals("ALERT", alert.condition());
     assertEquals(alert, evaluator.evaluate(reading(p, now), true, rules()));
     assertEquals(
         List.of(p.path("messageId").asText()), alert.recommendations().getFirst().measurementIds());
     assertEquals("UNKNOWN", evaluator.evaluate(reading(p, now), false, rules()).condition());
-    ((ObjectNode) p.path("quality")).put("mq135", "INVALID");
+    ((ObjectNode) p.path("quality")).put("scd40", "INVALID");
     assertEquals("UNKNOWN", evaluator.evaluate(reading(p, now), true, rules()).condition());
   }
 
   @Test
   void differentCalibrationCannotUseCurrentRule() throws Exception {
     var p = fixture("valid/telemetry-normal.json");
-    var other = new Measurement(p, now, now, 30, "simulator-s3-001", "other-baseline", null);
+    var other = new Measurement(p, now, now, 30, "other-profile", null, null);
     assertEquals("UNKNOWN", new ConditionEvaluator().evaluate(other, true, rules()).condition());
   }
 
@@ -100,8 +100,12 @@ class PolicyTest {
             new BigDecimal("3000"),
             new BigDecimal("150"),
             new BigDecimal("3000"));
-    return new TrustedContext(
-        profile, new Calibration(new BigDecimal("1000"), JsonSupport.parse("{}")), null);
+    var dustCal =
+        new Calibration(
+            null,
+            JsonSupport.parse(
+                "{\"equation\":\"linear-adc-mv\",\"slope\":0.2,\"intercept\":-130.0,\"minMv\":650,\"maxMv\":3000,\"maxUgM3\":470.0}"));
+    return new TrustedContext(profile, null, dustCal);
   }
 
   Incoming incoming(JsonNode p) {
@@ -124,12 +128,16 @@ class PolicyTest {
     validator.envelope(incoming(p));
     validator.identity(incoming(p));
     assertEquals(now.minusSeconds(1), validator.validate(incoming(p), trusted));
-    ((ObjectNode) p.path("raw")).put("gasAdcCounts", 4095);
+    ((ObjectNode) p.path("raw")).put("dustAdcCounts", 4095);
     assertEquals(
         "OUT_OF_RANGE",
         assertThrows(ApiException.class, () -> validator.validate(incoming(p), trusted)).code);
-    ((ObjectNode) p.path("raw")).put("gasAdcCounts", 1474);
-    ((ObjectNode) p.path("values")).put("gasRelative", 9);
+    ((ObjectNode) p.path("raw")).put("dustAdcCounts", 1120);
+    ((ObjectNode) p.path("raw")).put("dustAdcMv", 775);
+    ((ObjectNode) p.path("calibration")).put("dustId", "gp2y-bench-v1");
+    ((ObjectNode) p.path("values")).put("dustEstimateUgM3", 25.0);
+    assertEquals(now.minusSeconds(1), validator.validate(incoming(p), trusted));
+    ((ObjectNode) p.path("values")).put("dustEstimateUgM3", 99.0);
     assertEquals(
         "INVALID_CALIBRATION",
         assertThrows(ApiException.class, () -> validator.validate(incoming(p), trusted)).code);

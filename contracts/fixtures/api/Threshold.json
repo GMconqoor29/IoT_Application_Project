@@ -1,22 +1,22 @@
 {
-  "id": "gas-rule-001",
+  "id": "co2-rule-001",
   "deviceId": "AIRSENSE-001",
-  "parameter": "gasRelative",
-  "unit": "ratio",
-  "calibrationId": "gas-baseline-001",
+  "parameter": "co2Ppm",
+  "unit": "ppm",
+  "calibrationId": null,
   "revision": 1,
   "direction": "UPPER",
   "warning": {
     "low": null,
-    "high": 1.2
+    "high": 1000
   },
   "alert": {
     "low": null,
-    "high": 1.3
+    "high": 1500
   },
   "recovery": {
     "low": null,
-    "high": 1.15
+    "high": 900
   },
   "enabled": true
 }

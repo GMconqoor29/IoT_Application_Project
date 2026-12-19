@@ -163,10 +163,11 @@ class PostgresTest {
   @Test
   void rejectsRailsRatiosAndFutureClock() throws Exception {
     var p = payload();
-    ((ObjectNode) p.path("raw")).put("gasAdcCounts", 4095);
+    ((ObjectNode) p.path("raw")).put("dustAdcCounts", 4095);
     assertEquals("OUT_OF_RANGE", ingest(p).receipt().code());
     p = payload();
-    ((ObjectNode) p.path("values")).put("gasRelative", 9);
+    ((ObjectNode) p.path("calibration")).put("dustId", "gp2y-bench-v1");
+    ((ObjectNode) p.path("values")).put("dustEstimateUgM3", 99.0);
     assertEquals("INVALID_CALIBRATION", ingest(p).receipt().code());
     p = payload();
     p.put(
@@ -243,12 +244,11 @@ class PostgresTest {
     var stats =
         JsonSupport.MAPPER.valueToTree(
             measurements.stats("AIRSENSE-001", "2020-01-01T00:00:00Z", "2020-01-02T00:00:00Z"));
-    assertEquals(0, stats.path("parameters").path("gasRelative").path("validCount").asInt());
-    assertTrue(stats.path("parameters").path("gasRelative").path("mean").isNull());
+    assertEquals(0, stats.path("parameters").path("co2Ppm").path("validCount").asInt());
+    assertTrue(stats.path("parameters").path("co2Ppm").path("mean").isNull());
     var p = payload();
     p.put("measuredAt", Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS).toString());
-    ((ObjectNode) p.path("raw")).put("gasAdcMv", 1400);
-    ((ObjectNode) p.path("values")).put("gasRelative", 1.4);
+    ((ObjectNode) p.path("values")).put("co2Ppm", 1600);
     ingest(p);
     assertEquals("ALERT", measurements.latest("AIRSENSE-001").condition());
   }
@@ -267,13 +267,18 @@ class PostgresTest {
   @Test
   void mixedBaselinesRejectStatistics() throws Exception {
     db.update(
-        "insert into calibrations(calibration_id,device_id,profile_id,sensor,baseline_adc_mv,method,definition,evidence_reference) values('gas-test-2','AIRSENSE-001','simulator-s3-001','mq135',1000,'test','{}','synthetic test')");
+        "insert into calibrations(calibration_id,device_id,profile_id,sensor,method,definition,evidence_reference) values('dust-test-2','AIRSENSE-001','simulator-s3-001','dust','test','{\"equation\":\"linear-adc-mv\",\"slope\":0.2,\"intercept\":-130.0,\"minMv\":650,\"maxMv\":3000,\"maxUgM3\":470.0}','synthetic test')");
     var a = payload();
     a.put("measuredAt", "2026-09-01T01:00:00Z");
+    ((ObjectNode) a.path("raw")).put("dustAdcMv", 775);
+    ((ObjectNode) a.path("values")).put("dustEstimateUgM3", 25.0);
+    ((ObjectNode) a.path("calibration")).put("dustId", "gp2y-bench-v1");
     ingest(a);
     var b = payload();
     b.put("measuredAt", "2026-09-01T02:00:00Z");
-    ((ObjectNode) b.path("calibration")).put("gasId", "gas-test-2");
+    ((ObjectNode) b.path("raw")).put("dustAdcMv", 775);
+    ((ObjectNode) b.path("values")).put("dustEstimateUgM3", 25.0);
+    ((ObjectNode) b.path("calibration")).put("dustId", "dust-test-2");
     ingest(b);
     assertEquals(
         "CALIBRATION_CONFLICT",
@@ -309,22 +314,22 @@ class PostgresTest {
     request.addHeader("X-CSRF-Token", session.csrfToken());
     assertNotNull(guard.authorize(request));
     long revision =
-        db.queryForObject("select revision from thresholds where id='gas-rule-001'", Long.class);
+        db.queryForObject("select revision from thresholds where id='co2-rule-001'", Long.class);
     var update =
         JsonSupport.MAPPER.convertValue(
             JsonSupport.parse(
                 "{\"expectedRevision\":"
                     + revision
-                    + ",\"direction\":\"UPPER\",\"warning\":{\"low\":null,\"high\":1.2},\"alert\":{\"low\":null,\"high\":1.3},\"recovery\":{\"low\":null,\"high\":1.15},\"enabled\":true}"),
+                    + ",\"direction\":\"UPPER\",\"warning\":{\"low\":null,\"high\":1000},\"alert\":{\"low\":null,\"high\":1500},\"recovery\":{\"low\":null,\"high\":900},\"enabled\":true}"),
             ThresholdModels.Update.class);
     assertEquals(
         revision + 1,
-        thresholds.update("gas-rule-001", update, guard.authorize(request)).revision());
+        thresholds.update("co2-rule-001", update, guard.authorize(request)).revision());
     assertEquals(
         409,
         assertThrows(
                 ApiException.class,
-                () -> thresholds.update("gas-rule-001", update, guard.authorize(request)))
+                () -> thresholds.update("co2-rule-001", update, guard.authorize(request)))
             .status);
     authController.logout(request, response);
     assertEquals(401, assertThrows(ApiException.class, () -> guard.authorize(request)).status);

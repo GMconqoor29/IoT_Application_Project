@@ -45,8 +45,8 @@
         "temperatureHumidity": {
           "const": "SHT30"
         },
-        "gas": {
-          "const": "MQ-135"
+        "co2": {
+          "const": "SCD40"
         },
         "dust": {
           "const": "GP2Y1010AU0F"
@@ -54,7 +54,7 @@
       },
       "required": [
         "temperatureHumidity",
-        "gas",
+        "co2",
         "dust"
       ],
       "additionalProperties": false
@@ -68,7 +68,7 @@
         "enum": [
           "temperatureC",
           "humidityPct",
-          "gasRelative",
+          "co2Ppm",
           "dustAdcMv",
           "dustEstimateUgM3",
           "SET_REPORT_INTERVAL"
@@ -87,7 +87,7 @@
         },
         {
           "contains": {
-            "const": "gasRelative"
+            "const": "co2Ppm"
           }
         },
         {
@@ -126,18 +126,6 @@
     "calibration": {
       "type": "object",
       "properties": {
-        "gasId": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "dustId": {
           "anyOf": [
             {
@@ -152,7 +140,6 @@
         }
       },
       "required": [
-        "gasId",
         "dustId"
       ],
       "additionalProperties": false

@@ -44,17 +44,15 @@ export function fixtureLatest(scenario) {
     result.condition = 'UNKNOWN';
   if (['Warning', 'Alert'].includes(scenario)) {
     result.condition = scenario.toUpperCase();
-    result.measurement.telemetry.values.gasRelative = scenario === 'Alert' ? 1.35 : 1.22;
-    result.measurement.telemetry.raw.gasAdcMv = scenario === 'Alert' ? 1350 : 1220;
+    result.measurement.telemetry.values.co2Ppm = scenario === 'Alert' ? 1650 : 1120;
     result.reasons = [
-      `Relative gas indicator crossed the synthetic ${scenario.toLowerCase()} boundary at ${scenario === 'Alert' ? 1.3 : 1.2} ratio in D9-405.`,
+      `Carbon dioxide (CO₂) crossed the synthetic ${scenario.toLowerCase()} boundary at ${scenario === 'Alert' ? 1500 : 1000} ppm in D9-405.`,
     ];
     result.recommendations = [
       {
-        id: 'fixture-gas-advice',
+        id: 'fixture-co2-advice',
         status: 'ACTIVE',
-        message:
-          'Investigate nearby sources and check ventilation. MQ-135 does not establish CO₂ concentration or identify a gas.',
+        message: 'CO₂ is elevated; open windows or increase room ventilation.',
         measurementIds: [result.measurement.telemetry.messageId],
       },
     ];

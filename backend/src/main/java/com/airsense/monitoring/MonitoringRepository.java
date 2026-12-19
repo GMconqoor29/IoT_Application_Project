@@ -119,7 +119,7 @@ public class MonitoringRepository {
     String[][] channels = {
       {"temperatureC", "temperature_c", "sht30_quality", "degC", ""},
       {"humidityPct", "humidity_pct", "sht30_quality", "%RH", ""},
-      {"gasRelative", "gas_relative", "mq135_quality", "ratio", "gas_calibration_id"},
+      {"co2Ppm", "co2_ppm", "scd40_quality", "ppm", ""},
       {"dustAdcMv", "dust_adc_mv", "dust_quality", "mV", "profile_id"},
       {"dustEstimateUgM3", "dust_estimate_ug_m3", "dust_quality", "ug/m3", "dust_calibration_id"}
     };
@@ -159,7 +159,7 @@ public class MonitoringRepository {
               (java.math.BigDecimal) row.get("max" + i),
               (java.math.BigDecimal) row.get("avg" + i),
               ((Number) row.get("count" + i)).longValue(),
-              i == 2 || i == 4 ? (String) row.get("binding" + i) : null));
+              i == 4 ? (String) row.get("binding" + i) : null));
     }
     return result;
   }

@@ -78,13 +78,10 @@ SYNCED_JSON="$SYNCED_JSON" UNSYNCED_JSON="$UNSYNCED_JSON" node --input-type=modu
       assert.equal(p.values.humidityPct, null);
     }
 
-    assert.equal(p.quality.mq135, "UNAVAILABLE");
-    assert.equal(p.values.gasRelative, null);
-    assert.equal(p.raw.gasAdcCounts, null);
-    assert.equal(p.raw.gasAdcMv, null);
-    assert.equal(p.calibration.gasId, null);
-
     if (expectedValidSensor) {
+      assert.equal(p.quality.scd40, "VALID");
+      assert.equal(typeof p.values.co2Ppm, "number");
+      assert.ok(p.values.co2Ppm >= 0 && p.values.co2Ppm <= 40000);
       assert.equal(p.quality.dust, "VALID");
       assert.equal(typeof p.values.dustEstimateUgM3, "number");
       assert.ok(p.values.dustEstimateUgM3 >= 0);
@@ -93,6 +90,8 @@ SYNCED_JSON="$SYNCED_JSON" UNSYNCED_JSON="$UNSYNCED_JSON" node --input-type=modu
       assert.equal(typeof p.calibration.dustId, "string");
       assert.ok(p.calibration.dustId.length >= 1);
     } else {
+      assert.equal(p.quality.scd40, "UNAVAILABLE");
+      assert.equal(p.values.co2Ppm, null);
       assert.equal(p.quality.dust, "UNAVAILABLE");
       assert.equal(p.values.dustEstimateUgM3, null);
       assert.equal(p.raw.dustAdcCounts, null);
