@@ -82,9 +82,7 @@ public class ConditionEvaluator {
   private boolean validQuality(JsonNode p, String parameter) {
     return p.path("quality")
         .path(
-            parameter.startsWith("dust")
-                ? "dust"
-                : parameter.equals("co2Ppm") ? "scd40" : "sht30")
+            parameter.startsWith("dust") ? "dust" : parameter.equals("co2Ppm") ? "scd40" : "sht30")
         .asText()
         .equals("VALID");
   }

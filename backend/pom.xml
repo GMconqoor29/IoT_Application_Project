@@ -73,6 +73,10 @@
     <resources>
       <resource>
         <directory>src/main/resources</directory>
+        <!-- The alternative V4 renames sht30_quality, which the current repositories use. -->
+        <excludes>
+          <exclude>db/migration/V4__dht22_scd40.sql</exclude>
+        </excludes>
       </resource>
       <resource>
         <targetPath>contracts</targetPath>

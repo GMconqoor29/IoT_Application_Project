@@ -31,6 +31,10 @@ public class MonitoringService {
     this.clock = clock;
   }
 
+  public void requireDevice(String id) {
+    repository.device(id);
+  }
+
   public DeviceList devices() {
     return new DeviceList(
         repository.deviceIds().stream()

@@ -87,8 +87,7 @@ public class TelemetryValidator {
         && (count.asInt() == 0
             || count.asInt() == 4095
             || mv.decimalValue().compareTo(profile.minimum(prefix)) < 0
-            || mv.decimalValue().compareTo(profile.maximum(prefix)) > 0))
-      throw bad("OUT_OF_RANGE");
+            || mv.decimalValue().compareTo(profile.maximum(prefix)) > 0)) throw bad("OUT_OF_RANGE");
     var cal = p.path("calibration").path(prefix + "Id");
     if (!cal.isNull()) {
       var c = context.dust();
