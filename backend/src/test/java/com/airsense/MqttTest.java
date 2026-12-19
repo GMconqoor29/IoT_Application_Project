@@ -18,7 +18,6 @@ import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.eclipse.paho.client.mqttv3.MqttClient;
-import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
@@ -44,12 +43,21 @@ class MqttTest {
   private ConfigurableApplicationContext application;
   private JdbcTemplate db;
   private ContractValidator contracts;
+  @org.junit.jupiter.api.io.TempDir static java.nio.file.Path pki;
   private String uri;
   private String http;
   private long sequence = System.currentTimeMillis();
 
   @BeforeAll
   void startServices() throws Exception {
+    assertEquals(
+        0,
+        new ProcessBuilder(
+                "python", "../mosquitto/provision.py", "127.0.0.1", "--test-dir", pki.toString())
+            .redirectErrorStream(true)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            .start()
+            .waitFor());
     postgres = new PostgreSQLContainer<>("postgres:17.6");
     postgres.start();
     var source =
@@ -62,19 +70,17 @@ class MqttTest {
     db = new JdbcTemplate(source);
     broker =
         new GenericContainer<>("eclipse-mosquitto:2.0.22")
-            .withExposedPorts(1883)
+            .withExposedPorts(8883)
             .withCopyFileToContainer(
-                MountableFile.forHostPath("src/test/resources/mosquitto.conf"),
+                MountableFile.forHostPath("../mosquitto/config/mosquitto.conf"),
                 "/mosquitto/config/mosquitto.conf")
             .withCopyFileToContainer(
                 MountableFile.forHostPath("deploy/acl"), "/mosquitto/config/acl")
-            .withCommand(
-                "sh",
-                "-c",
-                "mosquitto_passwd -b -c /tmp/passwords backend test-backend && mosquitto_passwd -b /tmp/passwords AIRSENSE-001 test-device && exec mosquitto -c /mosquitto/config/mosquitto.conf")
+            .withCopyFileToContainer(
+                MountableFile.forHostPath(pki.resolve("broker")), "/mosquitto/certs")
             .waitingFor(Wait.forLogMessage(".*mosquitto version .* running.*\\n", 1));
     broker.start();
-    uri = "tcp://" + broker.getHost() + ":" + broker.getMappedPort(1883);
+    uri = "ssl://" + broker.getHost() + ":" + broker.getMappedPort(8883);
     application =
         new SpringApplicationBuilder(Application.class)
             .run(
@@ -83,8 +89,7 @@ class MqttTest {
                 "--spring.datasource.username=" + postgres.getUsername(),
                 "--spring.datasource.password=" + postgres.getPassword(),
                 "--airsense.mqtt.uri=" + uri,
-                "--airsense.mqtt.username=backend",
-                "--airsense.mqtt.password=test-backend",
+                "--airsense.mqtt.tls-dir=" + pki.resolve("backend"),
                 "--airsense.mqtt.enabled=true");
     await()
         .atMost(Duration.ofSeconds(20))
@@ -192,6 +197,19 @@ class MqttTest {
   }
 
   @Test
+  void deviceCannotForgeBackendReceipts() throws Exception {
+    try (var client = device()) {
+      var messages = new ArrayBlockingQueue<String>(4);
+      String topic = "airsense/AIRSENSE-001/receipts";
+      client.subscribe(topic, 1, (name, message) -> messages.add(message.toString()));
+      client.publish(topic, "forged".getBytes(java.nio.charset.StandardCharsets.UTF_8), 1, false);
+      assertNull(messages.poll(1, TimeUnit.SECONDS));
+      assertTrue(client.isConnected());
+      client.disconnect();
+    }
+  }
+
+  @Test
   void brokerRequiresCredentials() throws Exception {
     try (var anonymous =
         new MqttClient(uri, "unauthorized-" + UUID.randomUUID(), new MemoryPersistence())) {
@@ -212,10 +230,8 @@ class MqttTest {
 
   private MqttClient device() throws Exception {
     var client = new MqttClient(uri, "device-test-" + UUID.randomUUID(), new MemoryPersistence());
-    var options = new MqttConnectOptions();
-    options.setUserName("AIRSENSE-001");
-    options.setPassword("test-device".toCharArray());
-    client.connect(options);
+    client.connect(
+        com.airsense.common.MqttTls.options(uri, pki.resolve("AIRSENSE-001").toString()));
     return client;
   }
 

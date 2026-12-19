@@ -37,13 +37,15 @@ const char *mqttStateDescription(int state) {
 }
 }  // namespace
 
-Connectivity::Connectivity(DeviceConfig &cfg) : config(cfg), mqttClient(plainClient) {}
+Connectivity::Connectivity(DeviceConfig &cfg) : config(cfg), mqttClient(secureClient) {}
 
 void Connectivity::begin() {
   registerAccessPoints();
   connectWiFi();
 
   secureClient.setCACert(MQTT_ROOT_CA);
+  secureClient.setCertificate(MQTT_CLIENT_CERT);
+  secureClient.setPrivateKey(MQTT_CLIENT_KEY);
 
   mqttClient.setBufferSize(MQTT_BUFFER_SIZE);
   ensureMqttConnected();
@@ -149,20 +151,14 @@ void Connectivity::ensureMqttConnected() {
   if (lastMqttAttempt != 0 && millis() - lastMqttAttempt < MQTT_RETRY_INTERVAL_MS) {
     return;
   }
-  const bool useTls = (config.mqttPort == 8883 || config.mqttPort == 8884);
-  if (useTls) {
-    if (!timeSynced) {
-      logPrintf("[MQTT] NTP chua dong bo. Thu dong bo lai...\n");
+  if (!timeSynced) {
+    logPrintf("[MQTT] NTP chua dong bo. Thu dong bo lai...\n");
 
-      if (!synchronizeTime()) {
-        lastMqttAttempt = millis();
-        logPrintf("[MQTT] Bo qua ket noi TLS do chua co thoi gian hop le.\n");
-        return;
-      }
+    if (!synchronizeTime()) {
+      lastMqttAttempt = millis();
+      logPrintf("[MQTT] Bo qua ket noi TLS do chua co thoi gian hop le.\n");
+      return;
     }
-    mqttClient.setClient(secureClient);
-  } else {
-    mqttClient.setClient(plainClient);
   }
   lastMqttAttempt = millis();
 
@@ -171,9 +167,7 @@ void Connectivity::ensureMqttConnected() {
             config.mqttHost.c_str(), static_cast<unsigned>(config.mqttPort));
 
   const String clientId = String("AirSense-") + DEVICE_ID;
-  const bool connected = config.mqttUser.length() > 0
-      ? mqttClient.connect(clientId.c_str(), config.mqttUser.c_str(), config.mqttPass.c_str())
-      : mqttClient.connect(clientId.c_str());
+  const bool connected = mqttClient.connect(clientId.c_str());
 
   if (connected) {
     logPrintf("THANH CONG!\n");

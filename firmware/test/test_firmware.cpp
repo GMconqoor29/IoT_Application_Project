@@ -335,7 +335,7 @@ bool test_device_config_load_save_and_reset() {
 
   // Save custom Wi-Fi and MQTT settings to NVS
   cfg.saveWifi("LabNetwork", "LabPass123");
-  cfg.saveMqtt("broker.emqx.io", 8883, "airsense_user", "secret_key");
+  cfg.saveMqtt("broker.emqx.io", 8883);
 
   // Simulate reboot by calling DeviceConfig::load() into a fresh struct
   DeviceConfig reloaded = DeviceConfig::load();
@@ -343,8 +343,6 @@ bool test_device_config_load_save_and_reset() {
   ASSERT_EQ(reloaded.wifiPass, String("LabPass123"));
   ASSERT_EQ(reloaded.mqttHost, String("broker.emqx.io"));
   ASSERT_EQ(reloaded.mqttPort, static_cast<uint16_t>(8883));
-  ASSERT_EQ(reloaded.mqttUser, String("airsense_user"));
-  ASSERT_EQ(reloaded.mqttPass, String("secret_key"));
 
   // Reset to defaults clears NVS and restores compile-time defaults
   reloaded.resetToDefaults();
@@ -357,7 +355,7 @@ bool test_device_config_load_save_and_reset() {
 
 // ================= 5. CONNECTIVITY TESTS =================
 
-bool test_connectivity_plain_tcp_port_1883() {
+bool test_connectivity_tls_on_legacy_port() {
   DeviceConfig cfg = DeviceConfig::defaults();
   cfg.mqttHost = "192.168.1.94";
   cfg.mqttPort = 1883;
@@ -368,7 +366,7 @@ bool test_connectivity_plain_tcp_port_1883() {
   ASSERT_TRUE(net.wifiConnected());
   ASSERT_TRUE(net.mqttConnected());
   ASSERT_TRUE(PubSubClient::activeClient != nullptr);
-  ASSERT_FALSE(PubSubClient::activeClient->isSecureClient());
+  ASSERT_TRUE(PubSubClient::activeClient->isSecureClient());
   ASSERT_EQ(PubSubClient::lastHost, std::string("192.168.1.94"));
   ASSERT_EQ(PubSubClient::lastPort, static_cast<uint16_t>(1883));
 
@@ -382,8 +380,6 @@ bool test_connectivity_tls_port_8883_and_ntp_requirement() {
   DeviceConfig cfg = DeviceConfig::defaults();
   cfg.mqttHost = "emqx.cloud.local";
   cfg.mqttPort = 8883;
-  cfg.mqttUser = "tls_user";
-  cfg.mqttPass = "tls_pass";
 
   // 1. If NTP fails, TLS connection must be skipped
   MockArduinoState::ntpSyncShouldSucceed = false;
@@ -401,7 +397,7 @@ bool test_connectivity_tls_port_8883_and_ntp_requirement() {
   ASSERT_TRUE(PubSubClient::activeClient != nullptr);
   ASSERT_TRUE(PubSubClient::activeClient->isSecureClient());
   ASSERT_EQ(PubSubClient::lastPort, static_cast<uint16_t>(8883));
-  ASSERT_EQ(PubSubClient::lastUser, std::string("tls_user"));
+  ASSERT_EQ(PubSubClient::lastUser, std::string(""));
   return true;
 }
 
@@ -433,22 +429,19 @@ bool test_serial_commands_wifi_mqtt_and_reset() {
   ASSERT_EQ(cfg.wifiSsid, String("Hotspot_5G"));
   ASSERT_EQ(cfg.wifiPass, String("my Pass With Spaces"));
 
-  // 2. MQTT command with host, port, user, pass via UART0 (Serial0)
-  Serial0.injectLine("mqtt 10.10.0.42 8883 admin_user secret_pw");
+  // 2. MQTT command with host and port via UART0 (Serial0)
+  Serial0.injectLine("mqtt 10.10.0.42 8883");
   commands.poll();
   ASSERT_EQ(cfg.mqttHost, String("10.10.0.42"));
   ASSERT_EQ(cfg.mqttPort, static_cast<uint16_t>(8883));
-  ASSERT_EQ(cfg.mqttUser, String("admin_user"));
-  ASSERT_EQ(cfg.mqttPass, String("secret_pw"));
   ASSERT_TRUE(PubSubClient::activeClient->isSecureClient());
 
-  // 3. MQTT command with host only (defaults to DEFAULT_MQTT_PORT 1883, plain TCP)
+  // 3. MQTT command with host only (defaults to DEFAULT_MQTT_PORT 8883, mTLS)
   Serial.injectLine("mqtt 192.168.1.200");
   commands.poll();
   ASSERT_EQ(cfg.mqttHost, String("192.168.1.200"));
   ASSERT_EQ(cfg.mqttPort, static_cast<uint16_t>(DEFAULT_MQTT_PORT));
-  ASSERT_EQ(cfg.mqttUser, String(""));
-  ASSERT_FALSE(PubSubClient::activeClient->isSecureClient());
+  ASSERT_TRUE(PubSubClient::activeClient->isSecureClient());
 
   // 4. Reset command restores config.h defaults
   Serial.injectLine("reset");
@@ -587,8 +580,8 @@ int main(int argc, char **argv) {
           test_environment_sensor_handles_both_sensors_failing);
   runTest("DeviceConfig: NVS load, save, and reset across reboots",
           test_device_config_load_save_and_reset);
-  runTest("Connectivity: plain TCP (WiFiClient) on port 1883",
-          test_connectivity_plain_tcp_port_1883);
+  runTest("Connectivity: TLS even on port 1883",
+          test_connectivity_tls_on_legacy_port);
   runTest("Connectivity: TLS (WiFiClientSecure) on port 8883 & NTP guard",
           test_connectivity_tls_port_8883_and_ntp_requirement);
   runTest("Connectivity: WiFiMulti automatic failover", test_connectivity_wifi_multi_failover);

@@ -25,16 +25,13 @@ public final class Simulator {
     var receipts = new ArrayBlockingQueue<String>(8);
     try (var client =
         new MqttClient(
-            System.getenv().getOrDefault("MQTT_URI", "tcp://localhost:1883"),
+            System.getenv().getOrDefault("MQTT_URI", "ssl://localhost:8883"),
             "simulator-" + sequence,
             new MemoryPersistence())) {
-      var options = new MqttConnectOptions();
-      options.setUserName(device);
-      String password = System.getenv("SIMULATOR_MQTT_PASSWORD");
-      if (password == null) throw new IllegalArgumentException("Set SIMULATOR_MQTT_PASSWORD.");
-      options.setPassword(password.toCharArray());
-      options.setHttpsHostnameVerificationEnabled(true);
-      client.connect(options);
+      client.connect(
+          com.airsense.common.MqttTls.options(
+              client.getServerURI(),
+              System.getenv().getOrDefault("SIMULATOR_TLS_DIR", "../.mqtt-pki/" + device)));
       client.subscribe(
           "airsense/" + device + "/receipts",
           1,

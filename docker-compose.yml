@@ -3,10 +3,11 @@ services:
     image: eclipse-mosquitto:2
     container_name: iot-mosquitto
     ports:
-      - "1883:1883"
-      - "9001:9001"
+      - "8883:8883"
     volumes:
-      - ./mosquitto/config:/mosquitto/config
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./backend/deploy/acl:/mosquitto/config/acl:ro
+      - ./.mqtt-pki/broker:/mosquitto/certs:ro
       - ./mosquitto/data:/mosquitto/data
       - ./mosquitto/log:/mosquitto/log
     restart: unless-stopped
@@ -34,6 +35,8 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     container_name: iot-backend
+    volumes:
+      - ./.mqtt-pki/backend:/app/mqtt:ro
     depends_on:
       database:
         condition: service_healthy
@@ -43,9 +46,8 @@ services:
       DATABASE_URL: jdbc:postgresql://database:5432/airsense
       DATABASE_USER: airsense
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:-airsense_local_pass}
-      MQTT_URI: tcp://mosquitto:1883
-      MQTT_USERNAME: backend
-      MQTT_PASSWORD: ${MQTT_PASSWORD:-airsense_mqtt_pass}
+      MQTT_URI: ssl://mosquitto:8883
+      MQTT_TLS_DIR: /app/mqtt
       MQTT_ENABLED: "true"
       APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:5173}
       SECURE_COOKIE: "false"

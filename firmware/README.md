@@ -10,12 +10,12 @@ firmware/
 │   ├── config.h                        # Umbrella configuration header
 │   ├── config/
 │   │   ├── device_constants.h          # DEVICE_ID, DEFAULT_BOOT_ID, REPORT_INTERVAL_SEC, WIFI_TX_POWER
-│   │   ├── mqtt_ca.h                   # Root CA certificate for TLS MQTT brokers (port 8883/8884)
+│   │   ├── mqtt_identity.h                   # Root CA certificate for TLS MQTT brokers (port 8883/8884)
 │   │   ├── pins.h                      # GPIO & I2C pin assignments (DHT22 GPIO 4, SCD40 SDA 8 / SCL 9)
 │   │   ├── secrets.example.h           # Tracked template for Wi-Fi and MQTT credentials
 │   │   └── secrets.h                   # Local git-ignored Wi-Fi and MQTT credentials
 │   ├── connectivity/
-│   │   └── connectivity.h              # WiFiMulti failover + dual Plain-TCP (1883) / TLS (8883) MQTT client
+│   │   └── connectivity.h              # WiFiMulti failover + mTLS (8883) MQTT client
 │   ├── sensors/
 │   │   ├── environment_sensor.h        # Unified DHT22 + SCD40 sensor acquisition & automatic fallback
 │   │   ├── scd40.h                     # Sensirion SCD40 I2C driver with CRC-8 verification
@@ -51,12 +51,12 @@ firmware/
   - If DHT22 fails or is disconnected, automatically falls back to SCD40 temperature and humidity (`EnvironmentSource::SCD40`).
 - **Dual Plain-TCP & TLS MQTT Connectivity (`Connectivity`)**:
   - Uses `WiFiMulti` to scan primary and backup Wi-Fi networks with reduced TX power (`WIFI_POWER_8_5dBm`) to prevent USB brownout resets.
-  - Automatically selects `WiFiClient` (plain TCP) for local Mosquitto brokers (`port 1883`) and `WiFiClientSecure` (TLS with `MQTT_ROOT_CA` and NTP time synchronization validation) for encrypted brokers (`port 8883` / `8884`).
+  - Uses WiFiClientSecure with server verification, NTP and a unique client certificate.
 - **NVS Persistence & Runtime Serial CLI (`DeviceConfig` & `SerialCommands`)**:
   - Loads saved Wi-Fi and MQTT settings from ESP32 Flash NVS (`namespace "airsense"`) on boot via `DeviceConfig::load()`.
   - Supports live reconfiguration over USB (`Serial`) or UART (`Serial0`) at `115200` baud without reflashing:
     - `wifi <SSID> <PASSWORD>`
-    - `mqtt <HOST> [PORT] [USER] [PASS]`
+    - `mqtt <HOST> [PORT]`
     - `status` / `help` / `?`
     - `reset`
 - **Contract-Compliant Telemetry (`TelemetryBuilder`)**:
@@ -64,7 +64,7 @@ firmware/
 
 ## Setup & Flashing
 
-1. Copy the credentials template and fill in your Wi-Fi and MQTT broker details:
+1. Follow [mTLS provisioning](../mosquitto/README.md). Copy the credentials template and fill in your Wi-Fi and MQTT broker details:
    ```bash
    cp include/config/secrets.example.h include/config/secrets.h
    ```

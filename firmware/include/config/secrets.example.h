@@ -17,7 +17,5 @@
 #define BACKUP_WIFI_2_PASS  ""
 
 // Default MQTT broker
-#define DEFAULT_MQTT_HOST   "192.168.1.94"
-#define DEFAULT_MQTT_PORT   1883
-#define DEFAULT_MQTT_USER   ""
-#define DEFAULT_MQTT_PASS   ""
+#define DEFAULT_MQTT_HOST   MQTT_BROKER_HOST
+#define DEFAULT_MQTT_PORT   8883

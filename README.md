@@ -47,7 +47,7 @@ flowchart LR
     end
 
     subgraph Infrastructure ["Docker Services"]
-        MQTT["Mosquitto Broker<br>:1883 TCP / :9001 WS"]
+        MQTT["Mosquitto Broker<br>:8883 mTLS"]
         MQTT -->|airsense/+/telemetry| BE["Spring Boot Backend<br>:8080"]
         BE -->|Flyway Migrations| PG[("PostgreSQL 17<br>:5432")]
         BE -.->|airsense/+/receipts| MQTT
@@ -63,7 +63,7 @@ flowchart LR
 - **Contracts (`/contracts`)**: Single source of truth containing JSON Schema specifications for MQTT payloads and OpenAPI 3.1 definitions for the REST API.
 - **Backend (`/backend`)**: Java 21 / Spring Boot 3.5.7 service consuming MQTT messages, enforcing contract semantics, managing PostgreSQL persistence, and exposing REST endpoints for analytics and configuration.
 - **Frontend (`/frontend`)**: React 18, Vite, and Recharts single-page application for real-time monitoring and administrative configuration.
-- **Mosquitto (`/mosquitto`)**: Eclipse Mosquitto 2.x message broker configured for both local TCP (1883) and WebSockets (9001).
+- **Mosquitto (`/mosquitto`)**: Eclipse Mosquitto 2.x message broker configured for mutual TLS and topic ACLs on port 8883.
 
 ---
 
@@ -85,8 +85,8 @@ flowchart LR
 ├── docs/                  # Project documentation & topic references
 ├── firmware/              # ESP32-S3 PlatformIO firmware
 │   ├── include/           # Domain headers
-│   │   ├── config/        # pins.h, device_constants.h, mqtt_ca.h, secrets.example.h, secrets.h
-│   │   ├── connectivity/  # Wi-Fi (WiFiMulti) + MQTT (Plain TCP 1883 / TLS 8883)
+│   │   ├── config/        # pins.h, device_constants.h, mqtt_identity.h, secrets.example.h, secrets.h
+│   │   ├── connectivity/  # Wi-Fi (WiFiMulti) + MQTT (mTLS 8883)
 │   │   ├── sensors/       # EnvironmentSensor facade, SCD40 I2C driver, sensor_types.h
 │   │   ├── system/        # DeviceConfig (NVS), dual Logger, SerialCommands CLI
 │   │   ├── telemetry/     # Contract-compliant JSON TelemetryBuilder
@@ -204,6 +204,8 @@ If you prefer to run each component independently:
 ### 1. Infrastructure & Backend (Docker Compose)
 From the repository root:
 ```bash
+# First run only, replace with the LAN IPv4 address of the broker
+python mosquitto/provision.py 192.168.1.94
 docker compose up -d --build
 ```
 Verify all 3 containers are healthy:
@@ -211,7 +213,7 @@ Verify all 3 containers are healthy:
 docker compose ps
 ```
 Services exposed:
-- **Mosquitto MQTT**: `localhost:1883` (TCP), `localhost:9001` (WebSockets)
+- **Mosquitto MQTT**: `localhost:8883` (mTLS)
 - **PostgreSQL 17**: `localhost:5432` (User/DB: `airsense`, Pass: `airsense_local_pass`)
 - **Backend API**: `localhost:8080`
 
@@ -242,8 +244,8 @@ Open **`http://localhost:5173`** in your browser.
    ```cpp
    #define DEFAULT_WIFI_SSID   "Your_WiFi_SSID"
    #define DEFAULT_WIFI_PASS   "Your_WiFi_Password"
-   #define DEFAULT_MQTT_HOST   "192.168.1.94" // IP of machine hosting Mosquitto
-   #define DEFAULT_MQTT_PORT   1883
+   #define DEFAULT_MQTT_HOST   MQTT_BROKER_HOST
+   #define DEFAULT_MQTT_PORT   8883
    ```
 3. Build and upload firmware to the ESP32-S3:
    ```bash
@@ -264,7 +266,7 @@ The firmware supports real-time configuration directly through the Serial Monito
 | :--- | :--- | :--- |
 | `status` | `status` | Display current device ID, Wi-Fi IP, and MQTT connection state |
 | `wifi` | `wifi <SSID> <PASSWORD>` | Update Wi-Fi credentials and persist to Flash NVS |
-| `mqtt` | `mqtt <HOST> [PORT] [USER] [PASS]` | Update MQTT broker details and reconnect immediately |
+| `mqtt` | `mqtt <HOST> [PORT]` | Update MQTT broker details and reconnect immediately |
 | `reset` | `reset` | Clear NVS settings and restore defaults from `include/config/secrets.h` |
 | `help` | `help` or `?` | Print available command syntax |
 
@@ -272,11 +274,8 @@ The firmware supports real-time configuration directly through the Serial Monito
 
 ## Testing & Verification
 
-### 1. Monitor Live MQTT Messages
-To verify sensor data is reaching the broker:
-```bash
-docker exec -it iot-mosquitto mosquitto_sub -t "airsense/#" -v
-```
+### 1. Check MQTT
+See [mTLS provisioning and tests](mosquitto/README.md).
 
 ### 2. Validate Contracts & Schemas
 Ensure all schemas and mock fixtures adhere to draft 2020-12 specifications:
@@ -318,7 +317,7 @@ Compile and run the host C++ unit tests for all firmware modules (`Logger`, `Scd
 - **Solution 3**: Add an electrolytic capacitor (470 µF - 1000 µF) between the `3V3` and `GND` pins.
 
 ### 2. MQTT Broker Refusing Connections
-- Verify `mosquitto/config/mosquitto.conf` has `allow_anonymous true` and listens on `0.0.0.0:1883`.
+- Verify the CA, client certificate, broker SAN and NTP clock. See [mTLS setup](mosquitto/README.md).
 - Check broker container logs:
   ```bash
   docker logs iot-mosquitto --tail 50

@@ -8,8 +8,6 @@ struct DeviceConfig {
   String wifiPass;
   String mqttHost;
   uint16_t mqttPort;
-  String mqttUser;
-  String mqttPass;
 
   // Build configuration using compile-time defaults.
   static DeviceConfig defaults();
@@ -19,7 +17,7 @@ struct DeviceConfig {
 
   // Save runtime settings to NVS.
   void saveWifi(const String &ssid, const String &pass);
-  void saveMqtt(const String &host, uint16_t port, const String &user, const String &pass);
+  void saveMqtt(const String &host, uint16_t port);
 
   // Clear NVS settings and restore defaults.
   void resetToDefaults();

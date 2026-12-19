@@ -33,22 +33,18 @@ public class MqttClientConfig implements HealthIndicator {
       MqttListener listener,
       java.time.Clock clock,
       @Value("${airsense.mqtt.uri}") String uri,
-      @Value("${airsense.mqtt.username}") String username,
-      @Value("${airsense.mqtt.password}") String password,
+      @Value("${airsense.mqtt.tls-dir}") String tlsDir,
       @Value("${airsense.mqtt.enabled}") boolean enabled)
       throws MqttException {
     this.listener = listener;
     this.clock = clock;
     this.enabled = enabled;
     client = new MqttAsyncClient(uri, "airsense-backend", new MemoryPersistence());
-    options = new MqttConnectOptions();
-    options.setUserName(username);
-    options.setPassword(password.toCharArray());
+    options = enabled ? com.airsense.common.MqttTls.options(uri, tlsDir) : new MqttConnectOptions();
     options.setCleanSession(false);
     options.setAutomaticReconnect(true);
     options.setConnectionTimeout(10);
     options.setKeepAliveInterval(30);
-    options.setHttpsHostnameVerificationEnabled(true);
     client.setCallback(
         new MqttCallbackExtended() {
           public void connectComplete(boolean reconnect, String serverURI) {

@@ -33,7 +33,6 @@ public:
 private:
   DeviceConfig &config;
   WiFiMulti wifiMulti;
-  WiFiClient plainClient;
   WiFiClientSecure secureClient;
   PubSubClient mqttClient;
 
