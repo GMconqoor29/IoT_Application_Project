@@ -73,7 +73,7 @@ void setup() {
 
   logPrintf("\n==========================================\n");
   logPrintf("            AirSense ESP32-S3\n");
-  logPrintf("        DHT22 + SCD40 + Wi-Fi & MQTT\n");
+  logPrintf("  DHT22 + SCD40 + GP2Y1010AU0F + Wi-Fi/MQTT\n");
   logPrintf("     (Config.h + WiFiMulti + NVS Flash)\n");
   logPrintf("==========================================\n");
 

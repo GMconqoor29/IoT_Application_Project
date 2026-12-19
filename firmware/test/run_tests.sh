@@ -25,6 +25,7 @@ g++ -std=c++17 -Wall -Wextra \
   "$FIRMWARE_DIR/src/system/device_config.cpp" \
   "$FIRMWARE_DIR/src/system/serial_commands.cpp" \
   "$FIRMWARE_DIR/src/sensors/scd40.cpp" \
+  "$FIRMWARE_DIR/src/sensors/gp2y1010.cpp" \
   "$FIRMWARE_DIR/src/sensors/environment_sensor.cpp" \
   "$FIRMWARE_DIR/src/connectivity/connectivity.cpp" \
   "$FIRMWARE_DIR/src/telemetry/telemetry_builder.cpp" \
@@ -78,19 +79,26 @@ SYNCED_JSON="$SYNCED_JSON" UNSYNCED_JSON="$UNSYNCED_JSON" node --input-type=modu
     }
 
     assert.equal(p.quality.mq135, "UNAVAILABLE");
-    assert.equal(p.quality.dust, "UNAVAILABLE");
     assert.equal(p.values.gasRelative, null);
-    assert.equal(p.values.dustEstimateUgM3, null);
-    assert.deepEqual(p.raw, {
-      gasAdcCounts: null,
-      gasAdcMv: null,
-      dustAdcCounts: null,
-      dustAdcMv: null,
-    });
-    assert.deepEqual(p.calibration, {
-      gasId: null,
-      dustId: null,
-    });
+    assert.equal(p.raw.gasAdcCounts, null);
+    assert.equal(p.raw.gasAdcMv, null);
+    assert.equal(p.calibration.gasId, null);
+
+    if (expectedValidSensor) {
+      assert.equal(p.quality.dust, "VALID");
+      assert.equal(typeof p.values.dustEstimateUgM3, "number");
+      assert.ok(p.values.dustEstimateUgM3 >= 0);
+      assert.equal(typeof p.raw.dustAdcCounts, "number");
+      assert.equal(typeof p.raw.dustAdcMv, "number");
+      assert.equal(typeof p.calibration.dustId, "string");
+      assert.ok(p.calibration.dustId.length >= 1);
+    } else {
+      assert.equal(p.quality.dust, "UNAVAILABLE");
+      assert.equal(p.values.dustEstimateUgM3, null);
+      assert.equal(p.raw.dustAdcCounts, null);
+      assert.equal(p.raw.dustAdcMv, null);
+      assert.equal(p.calibration.dustId, null);
+    }
   }
 
   assertConformsToTelemetryContract(process.env.SYNCED_JSON, true, true);
