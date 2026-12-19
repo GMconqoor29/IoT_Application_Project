@@ -43,8 +43,8 @@ services:
       DATABASE_URL: jdbc:postgresql://database:5432/airsense
       DATABASE_USER: airsense
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:-airsense_local_pass}
-      MQTT_URI: tcp://mosquitto:1883
-      MQTT_USERNAME: backend
+      MQTT_URI: ${MQTT_URI:-tcp://mosquitto:1883}
+      MQTT_USERNAME: ${MQTT_USERNAME:-backend}
       MQTT_PASSWORD: ${MQTT_PASSWORD:-airsense_mqtt_pass}
       MQTT_ENABLED: "true"
       APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:5173}

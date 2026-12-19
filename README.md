@@ -202,16 +202,36 @@ chmod +x start-web.sh
 If you prefer to run each component independently:
 
 ### 1. Infrastructure & Backend (Docker Compose)
-From the repository root:
+From the repository root, choose either the **local Mosquitto broker** (default) or an external **EMQX Cloud broker (TLS)**.
+
+#### Option A: Local Mosquitto Broker (Default)
 ```bash
 docker compose up -d --build
 ```
+
+#### Option B: EMQX Cloud Broker (TLS)
+Create a `.env` file in the repository root (already ignored by `.gitignore`):
+```env
+MQTT_URI=ssl://<your-emqx-host>:8883
+MQTT_USERNAME=<your-emqx-username>
+MQTT_PASSWORD=<your-emqx-password>
+```
+> Use the `ssl://` prefix for Eclipse Paho TLS connections (not `mqtts://` or `ssl:`). Ensure the backend account can **Subscribe** to `airsense/+/telemetry`, `airsense/+/state`, `airsense/+/metadata` and **Publish** to `airsense/+/receipts`.
+
+Then start (or recreate) the stack so the backend picks up the `.env` variables:
+```bash
+docker compose up -d --build
+# Or if containers are already running:
+docker compose up -d --force-recreate backend
+```
+
 Verify all 3 containers are healthy:
 ```bash
 docker compose ps
+curl -s http://127.0.0.1:8080/actuator/health
 ```
 Services exposed:
-- **Mosquitto MQTT**: `localhost:1883` (TCP), `localhost:9001` (WebSockets)
+- **Mosquitto MQTT (local mode)**: `localhost:1883` (TCP), `localhost:9001` (WebSockets)
 - **PostgreSQL 17**: `localhost:5432` (User/DB: `airsense`, Pass: `airsense_local_pass`)
 - **Backend API**: `localhost:8080`
 
@@ -329,6 +349,25 @@ Compile and run the host C++ unit tests for all firmware modules (`Logger`, `Scd
 - Check backend logs:
   ```bash
   docker logs iot-backend --tail 50
+  ```
+
+### 4. Port `5432` Already in Use (`iot-postgres`)
+If a system PostgreSQL service is already bound to `5432`:
+```bash
+sudo systemctl stop postgresql
+```
+Or remap the host port in `docker-compose.yml` (for example `"5433:5432"`); the backend still connects internally to `database:5432`.
+
+### 5. Backend Health is `DOWN` or Dashboard Shows No New Data
+- Confirm the backend and ESP32 use the **same** MQTT broker (both local Mosquitto, or both EMQX Cloud).
+- Check the effective URI inside the container (must include `//`, e.g. `ssl://<host>:8883`):
+  ```bash
+  docker exec iot-backend printenv MQTT_URI
+  curl -s http://127.0.0.1:8080/actuator/health
+  ```
+- Inspect ingested vs. rejected rows in PostgreSQL:
+  ```bash
+  docker compose exec -T database psql -U airsense -d airsense -c "SELECT count(*), max(measured_at) FROM measurements;" -c "SELECT code, detail, count(*) FROM ingestion_rejections GROUP BY code, detail;"
   ```
 
 ---
