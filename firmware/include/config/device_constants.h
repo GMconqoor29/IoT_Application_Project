@@ -11,9 +11,10 @@
 #define WIFI_TX_POWER              WIFI_POWER_8_5dBm
 
 // ================= GP2Y1010AU0F CALIBRATION =================
-// Bench-measured clean-air Voc (~775 mV) and datasheet slope (0.5 V per 0.1 mg/m3 = 0.2 ug/m3 per mV).
+// Matches backend calibration 'gp2y-bench-v1':
+//   equation = linear-adc-mv, slope = 0.2, intercept = -130.0, minMv = 650, maxMv = 3000.
 #define DUST_CALIBRATION_ID        "gp2y-bench-v1"
-#define DUST_VOC_MV                775.0f
+#define DUST_VOC_MV                650.0f
 #define DUST_SENSITIVITY_UG_PER_MV 0.2f
 #define DUST_MIN_VALID_MV          150
-#define DUST_CLIP_MV               3100
+#define DUST_CLIP_MV               3000

@@ -9,13 +9,13 @@
   "location": "D9-405",
   "sensors": {
     "temperatureHumidity": "SHT30",
-    "gas": "MQ-135",
+    "co2": "SCD40",
     "dust": "GP2Y1010AU0F"
   },
   "capabilities": [
     "temperatureC",
     "humidityPct",
-    "gasRelative",
+    "co2Ppm",
     "dustAdcMv"
   ],
   "adc": {
@@ -24,7 +24,6 @@
     "dustUsableMaxMv": 3000
   },
   "calibration": {
-    "gasId": "gas-baseline-001",
     "dustId": null
   }
 }

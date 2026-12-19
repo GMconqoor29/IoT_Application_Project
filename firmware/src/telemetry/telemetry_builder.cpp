@@ -94,15 +94,23 @@ String TelemetryBuilder::buildJson(
         values["humidityPct"] = nullptr;
     }
 
-    values["gasRelative"] = nullptr;
+    const bool co2Valid = reading.co2Valid && reading.co2Ppm <= 40000;
+    if (co2Valid) {
+        values["co2Ppm"] = reading.co2Ppm;
+    } else {
+        values["co2Ppm"] = nullptr;
+    }
 
-    const bool dustValid =
+    const bool dustQualityValid =
         reading.dustQuality == DustQuality::VALID &&
-        !isnan(reading.dustEstimateUgM3) &&
-        reading.dustEstimateUgM3 >= 0.0f &&
         reading.dustRawValid;
 
-    if (dustValid) {
+    const bool dustEstimateValid =
+        dustQualityValid &&
+        !isnan(reading.dustEstimateUgM3) &&
+        reading.dustEstimateUgM3 >= 0.0f;
+
+    if (dustEstimateValid) {
         values["dustEstimateUgM3"] = reading.dustEstimateUgM3;
     } else {
         values["dustEstimateUgM3"] = nullptr;
@@ -110,9 +118,6 @@ String TelemetryBuilder::buildJson(
 
     // Raw ADC evidence
     JsonObject raw = doc["raw"].to<JsonObject>();
-
-    raw["gasAdcCounts"] = nullptr;
-    raw["gasAdcMv"] = nullptr;
 
     if (reading.dustRawValid) {
         raw["dustAdcCounts"] = reading.dustAdcCounts;
@@ -129,9 +134,11 @@ String TelemetryBuilder::buildJson(
         ? "VALID"
         : "INVALID";
 
-    quality["mq135"] = "UNAVAILABLE";
+    quality["scd40"] = co2Valid
+        ? "VALID"
+        : "UNAVAILABLE";
 
-    if (dustValid) {
+    if (dustQualityValid) {
         quality["dust"] = "VALID";
     } else if (reading.dustQuality == DustQuality::INVALID) {
         quality["dust"] = "INVALID";
@@ -143,8 +150,7 @@ String TelemetryBuilder::buildJson(
     JsonObject calibration =
         doc["calibration"].to<JsonObject>();
 
-    calibration["gasId"] = nullptr;
-    if (dustValid) {
+    if (dustEstimateValid) {
         calibration["dustId"] = DUST_CALIBRATION_ID;
     } else {
         calibration["dustId"] = nullptr;

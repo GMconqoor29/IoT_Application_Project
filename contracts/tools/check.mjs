@@ -19,8 +19,8 @@ const context = {
   now: Date.parse('2026-11-06T07:00:01Z'),
   registry: { 'AIRSENSE-001': readJson('fixtures/profiles/simulator-s3.json') },
   calibrations: {
-    'gas-baseline-001': { deviceId: 'AIRSENSE-001', sensor: 'mq135', baselineAdcMv: 1000 },
     'dust-fit-001': { deviceId: 'AIRSENSE-001', sensor: 'dust', conversionDocument: 'synthetic-test-only' },
+    'gp2y-bench-v1': { deviceId: 'AIRSENSE-001', sensor: 'dust', conversionDocument: 'sharp-datasheet-linear' },
   },
 };
 const run = (p, overrides = {}) => validateTelemetry(JSON.stringify(p), { ...context, ...overrides });
@@ -66,9 +66,8 @@ check('impossible counts rejected even for fault diagnostics', () => assert.equa
 check('identity mismatch', () => assert.equal(run({ ...normal, sequence: 124 }).code, 'INVALID_PAYLOAD'));
 check('future clock', () => assert.equal(run({ ...normal, measuredAt: '2026-11-06T07:02:02Z' }).code, 'FUTURE_TIMESTAMP'));
 check('historical replay remains admissible', () => assert.equal(run(normal, { now: context.now + 86400000 }).ok, true));
-check('invalid baseline', () => assert.equal(run(normal, { calibrations: { 'gas-baseline-001': { deviceId: normal.deviceId, sensor: 'mq135', baselineAdcMv: 0 } } }).code, 'INVALID_CALIBRATION'));
-check('ratio mismatch', () => assert.equal(run({ ...normal, values: { ...normal.values, gasRelative: 2 } }).code, 'INVALID_CALIBRATION'));
-check('counts exceed board resolution', () => assert.equal(run({ ...normal, raw: { ...normal.raw, gasAdcCounts: 4096 } }).code, 'OUT_OF_RANGE'));
+check('unknown dust calibration rejected', () => assert.equal(run({ ...normal, values: { ...normal.values, dustEstimateUgM3: 18.5 }, calibration: { dustId: 'unknown-dust' } }).code, 'INVALID_CALIBRATION'));
+check('counts exceed board resolution', () => assert.equal(run({ ...normal, raw: { ...normal.raw, dustAdcCounts: 4096 } }).code, 'OUT_OF_RANGE'));
 check('valid ADC exceeds usable voltage', () => assert.equal(run({ ...normal, raw: { ...normal.raw, dustAdcMv: 3100 } }).code, 'OUT_OF_RANGE'));
 check('oversize payload', () => assert.equal(validateTelemetry(' '.repeat(4097), context).code, 'PAYLOAD_TOO_LARGE'));
 check('malformed JSON', () => assert.equal(validateTelemetry('{', context).code, 'INVALID_PAYLOAD'));

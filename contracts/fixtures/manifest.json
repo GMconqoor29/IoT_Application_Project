@@ -85,7 +85,7 @@
     "file": "invalid/warmup-with-gas-value.json",
     "schema": "telemetry",
     "valid": false,
-    "reason": "Non-valid derived gas must be null."
+    "reason": "Non-valid CO2 reading must be null."
   },
   {
     "file": "invalid/unsynced-with-timestamp.json",
@@ -97,7 +97,7 @@
     "file": "invalid/gas-without-calibration.json",
     "schema": "telemetry",
     "valid": false,
-    "reason": "Valid relative gas requires calibration."
+    "reason": "CO2 concentration exceeds SCD40 physical bounds."
   },
   {
     "file": "invalid/dust-without-calibration.json",

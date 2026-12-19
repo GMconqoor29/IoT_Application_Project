@@ -713,11 +713,12 @@
                   }
                 ]
               },
-              "gasRelative": {
+              "co2Ppm": {
                 "anyOf": [
                   {
                     "type": "number",
-                    "minimum": 0
+                    "minimum": 0,
+                    "maximum": 40000
                   },
                   {
                     "type": "null"
@@ -739,7 +740,7 @@
             "required": [
               "temperatureC",
               "humidityPct",
-              "gasRelative",
+              "co2Ppm",
               "dustEstimateUgM3"
             ],
             "additionalProperties": false
@@ -747,30 +748,6 @@
           "raw": {
             "type": "object",
             "properties": {
-              "gasAdcCounts": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 65535
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "gasAdcMv": {
-                "anyOf": [
-                  {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 10000
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
               "dustAdcCounts": {
                 "anyOf": [
                   {
@@ -797,8 +774,6 @@
               }
             },
             "required": [
-              "gasAdcCounts",
-              "gasAdcMv",
               "dustAdcCounts",
               "dustAdcMv"
             ],
@@ -816,7 +791,7 @@
                   "UNAVAILABLE"
                 ]
               },
-              "mq135": {
+              "scd40": {
                 "enum": [
                   "VALID",
                   "WARMING_UP",
@@ -837,7 +812,7 @@
             },
             "required": [
               "sht30",
-              "mq135",
+              "scd40",
               "dust"
             ],
             "additionalProperties": false
@@ -845,18 +820,6 @@
           "calibration": {
             "type": "object",
             "properties": {
-              "gasId": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
               "dustId": {
                 "anyOf": [
                   {
@@ -871,7 +834,6 @@
               }
             },
             "required": [
-              "gasId",
               "dustId"
             ],
             "additionalProperties": false
@@ -1005,12 +967,12 @@
               "properties": {
                 "quality": {
                   "properties": {
-                    "mq135": {
+                    "scd40": {
                       "const": "VALID"
                     }
                   },
                   "required": [
-                    "mq135"
+                    "scd40"
                   ]
                 }
               },
@@ -1022,32 +984,10 @@
               "properties": {
                 "values": {
                   "properties": {
-                    "gasRelative": {
-                      "type": "number",
-                      "minimum": 0
-                    }
-                  }
-                },
-                "raw": {
-                  "properties": {
-                    "gasAdcCounts": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 65535
-                    },
-                    "gasAdcMv": {
+                    "co2Ppm": {
                       "type": "number",
                       "minimum": 0,
-                      "maximum": 10000
-                    }
-                  }
-                },
-                "calibration": {
-                  "properties": {
-                    "gasId": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 64
+                      "maximum": 40000
                     }
                   }
                 }
@@ -1059,14 +999,14 @@
               "properties": {
                 "quality": {
                   "properties": {
-                    "mq135": {
+                    "scd40": {
                       "not": {
                         "const": "VALID"
                       }
                     }
                   },
                   "required": [
-                    "mq135"
+                    "scd40"
                   ]
                 }
               },
@@ -1078,7 +1018,7 @@
               "properties": {
                 "values": {
                   "properties": {
-                    "gasRelative": {
+                    "co2Ppm": {
                       "type": "null"
                     }
                   }
@@ -1253,7 +1193,7 @@
                   "UNAVAILABLE"
                 ]
               },
-              "mq135": {
+              "scd40": {
                 "enum": [
                   "VALID",
                   "WARMING_UP",
@@ -1274,7 +1214,7 @@
             },
             "required": [
               "sht30",
-              "mq135",
+              "scd40",
               "dust"
             ],
             "additionalProperties": false
@@ -1412,8 +1352,8 @@
               "temperatureHumidity": {
                 "const": "SHT30"
               },
-              "gas": {
-                "const": "MQ-135"
+              "co2": {
+                "const": "SCD40"
               },
               "dust": {
                 "const": "GP2Y1010AU0F"
@@ -1421,7 +1361,7 @@
             },
             "required": [
               "temperatureHumidity",
-              "gas",
+              "co2",
               "dust"
             ],
             "additionalProperties": false
@@ -1435,7 +1375,7 @@
               "enum": [
                 "temperatureC",
                 "humidityPct",
-                "gasRelative",
+                "co2Ppm",
                 "dustAdcMv",
                 "dustEstimateUgM3",
                 "SET_REPORT_INTERVAL"
@@ -1454,7 +1394,7 @@
               },
               {
                 "contains": {
-                  "const": "gasRelative"
+                  "const": "co2Ppm"
                 }
               },
               {
@@ -1493,18 +1433,6 @@
           "calibration": {
             "type": "object",
             "properties": {
-              "gasId": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 64
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
               "dustId": {
                 "anyOf": [
                   {
@@ -1519,7 +1447,6 @@
               }
             },
             "required": [
-              "gasId",
               "dustId"
             ],
             "additionalProperties": false
@@ -1782,22 +1709,19 @@
                 "values": {
                   "temperatureC": 27.1,
                   "humidityPct": 61.4,
-                  "gasRelative": 1.08,
+                  "co2Ppm": 702,
                   "dustEstimateUgM3": null
                 },
                 "raw": {
-                  "gasAdcCounts": 1474,
-                  "gasAdcMv": 1080,
                   "dustAdcCounts": 1120,
                   "dustAdcMv": 820
                 },
                 "quality": {
                   "sht30": "VALID",
-                  "mq135": "VALID",
+                  "scd40": "VALID",
                   "dust": "VALID"
                 },
                 "calibration": {
-                  "gasId": "gas-baseline-001",
                   "dustId": null
                 }
               },
@@ -1853,22 +1777,19 @@
                   "values": {
                     "temperatureC": 27.1,
                     "humidityPct": 61.4,
-                    "gasRelative": 1.08,
+                    "co2Ppm": 702,
                     "dustEstimateUgM3": null
                   },
                   "raw": {
-                    "gasAdcCounts": 1474,
-                    "gasAdcMv": 1080,
                     "dustAdcCounts": 1120,
                     "dustAdcMv": 820
                   },
                   "quality": {
                     "sht30": "VALID",
-                    "mq135": "VALID",
+                    "scd40": "VALID",
                     "dust": "VALID"
                   },
                   "calibration": {
-                    "gasId": "gas-baseline-001",
                     "dustId": null
                   }
                 },
@@ -1906,7 +1827,7 @@
               "humidityPct": {
                 "$ref": "#/components/schemas/ParameterStatistics"
               },
-              "gasRelative": {
+              "co2Ppm": {
                 "$ref": "#/components/schemas/ParameterStatistics"
               },
               "dustAdcMv": {
@@ -1919,7 +1840,7 @@
             "required": [
               "temperatureC",
               "humidityPct",
-              "gasRelative",
+              "co2Ppm",
               "dustAdcMv",
               "dustEstimateUgM3"
             ],
@@ -1955,13 +1876,13 @@
                 "validCount": 1,
                 "calibrationId": null
               },
-              "gasRelative": {
-                "unit": "ratio",
-                "min": 1.08,
-                "max": 1.08,
-                "mean": 1.08,
+              "co2Ppm": {
+                "unit": "ppm",
+                "min": 702,
+                "max": 702,
+                "mean": 702,
                 "validCount": 1,
-                "calibrationId": "gas-baseline-001"
+                "calibrationId": null
               },
               "dustAdcMv": {
                 "unit": "mV",
@@ -1990,7 +1911,7 @@
             "enum": [
               "degC",
               "%RH",
-              "ratio",
+              "ppm",
               "mV",
               "ug/m3"
             ]
@@ -2070,7 +1991,7 @@
             "enum": [
               "temperatureC",
               "humidityPct",
-              "gasRelative",
+              "co2Ppm",
               "dustAdcMv",
               "dustEstimateUgM3"
             ]
@@ -2079,7 +2000,7 @@
             "enum": [
               "degC",
               "%RH",
-              "ratio",
+              "ppm",
               "mV",
               "ug/m3"
             ]
@@ -2218,24 +2139,24 @@
         "additionalProperties": false,
         "examples": [
           {
-            "id": "gas-rule-001",
+            "id": "co2-rule-001",
             "deviceId": "AIRSENSE-001",
-            "parameter": "gasRelative",
-            "unit": "ratio",
-            "calibrationId": "gas-baseline-001",
+            "parameter": "co2Ppm",
+            "unit": "ppm",
+            "calibrationId": null,
             "revision": 1,
             "direction": "UPPER",
             "warning": {
               "low": null,
-              "high": 1.2
+              "high": 1000
             },
             "alert": {
               "low": null,
-              "high": 1.3
+              "high": 1500
             },
             "recovery": {
               "low": null,
-              "high": 1.15
+              "high": 900
             },
             "enabled": true
           }

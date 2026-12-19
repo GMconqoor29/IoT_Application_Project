@@ -60,7 +60,7 @@
             "UNAVAILABLE"
           ]
         },
-        "mq135": {
+        "scd40": {
           "enum": [
             "VALID",
             "WARMING_UP",
@@ -81,7 +81,7 @@
       },
       "required": [
         "sht30",
-        "mq135",
+        "scd40",
         "dust"
       ],
       "additionalProperties": false

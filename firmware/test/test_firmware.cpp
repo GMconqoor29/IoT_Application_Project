@@ -211,7 +211,7 @@ bool test_gp2y1010_clean_elevated_clipped_and_open() {
   Gp2y1010 dust(DUST_LED_PIN, DUST_ADC_PIN);
   dust.begin();
 
-  // 1. Clean-air baseline (~775 mV) -> VALID, 0.0 ug/m3, 10 pulses
+  // 1. Clean-air baseline (~775 mV = +125 mV above 650 mV minMv -> 25.0 ug/m3), 10 pulses
   MockArduinoState::mockAdcCounts = 795;
   MockArduinoState::mockAdcMv = 775;
   MockArduinoState::mockAdcOffMv = 10;
@@ -221,17 +221,17 @@ bool test_gp2y1010_clean_elevated_clipped_and_open() {
   ASSERT_EQ(clean.adcCounts, static_cast<uint16_t>(795));
   ASSERT_EQ(clean.adcMv, static_cast<uint16_t>(775));
   ASSERT_EQ(clean.offMv, static_cast<uint16_t>(10));
-  ASSERT_NEAR(clean.estimateUgM3, 0.0f, 0.05f);
+  ASSERT_NEAR(clean.estimateUgM3, 25.0f, 0.05f);
   ASSERT_EQ(MockArduinoState::ledPulseCount, 10);
 
-  // 2. Elevated dust (1275 mV = +500 mV above 775 mV Voc -> 100.0 ug/m3)
+  // 2. Elevated dust (1275 mV = +625 mV above 650 mV -> 125.0 ug/m3)
   MockArduinoState::mockAdcCounts = 1480;
   MockArduinoState::mockAdcMv = 1275;
   DustReading elevated = dust.read();
   ASSERT_EQ(elevated.quality, DustQuality::VALID);
-  ASSERT_NEAR(elevated.estimateUgM3, 100.0f, 0.05f);
+  ASSERT_NEAR(elevated.estimateUgM3, 125.0f, 0.05f);
 
-  // 3. Clipped ADC (>= 3100 mV) -> INVALID, estimate is NAN, raw preserved
+  // 3. Clipped ADC (> 3000 mV) -> INVALID, estimate is NAN, raw preserved
   MockArduinoState::mockAdcCounts = 4095;
   MockArduinoState::mockAdcMv = 3300;
   DustReading clipped = dust.read();
@@ -286,7 +286,7 @@ bool test_environment_sensor_dht22_primary_with_scd40_co2() {
   ASSERT_TRUE(reading.dustRawValid);
   ASSERT_EQ(reading.dustAdcCounts, static_cast<uint16_t>(1120));
   ASSERT_EQ(reading.dustAdcMv, static_cast<uint16_t>(875));
-  ASSERT_NEAR(reading.dustEstimateUgM3, 20.0f, 0.05f);
+  ASSERT_NEAR(reading.dustEstimateUgM3, 45.0f, 0.05f);
   return true;
 }
 
@@ -487,6 +487,8 @@ bool test_telemetry_builder_boot_sequence_and_synced_json() {
   ASSERT_TRUE(json1.str().find("\"timeQuality\":\"SYNCED\"") != std::string::npos);
   ASSERT_TRUE(json1.str().find("\"measuredAt\":\"2025-11-08T06:30:00Z\"") != std::string::npos);
   ASSERT_TRUE(json1.str().find("\"sht30\":\"VALID\"") != std::string::npos);
+  ASSERT_TRUE(json1.str().find("\"scd40\":\"VALID\"") != std::string::npos);
+  ASSERT_TRUE(json1.str().find("\"co2Ppm\":680") != std::string::npos);
   ASSERT_TRUE(json1.str().find("\"dust\":\"VALID\"") != std::string::npos);
   ASSERT_TRUE(json1.str().find("\"dustEstimateUgM3\":18.5") != std::string::npos);
   ASSERT_TRUE(json1.str().find("\"dustAdcCounts\":1120") != std::string::npos);
@@ -524,6 +526,8 @@ bool test_telemetry_builder_unsynced_and_sensor_fault() {
   ASSERT_TRUE(json.str().find("\"temperatureC\":null") != std::string::npos);
   ASSERT_TRUE(json.str().find("\"humidityPct\":null") != std::string::npos);
   ASSERT_TRUE(json.str().find("\"sht30\":\"INVALID\"") != std::string::npos);
+  ASSERT_TRUE(json.str().find("\"scd40\":\"UNAVAILABLE\"") != std::string::npos);
+  ASSERT_TRUE(json.str().find("\"co2Ppm\":null") != std::string::npos);
   ASSERT_TRUE(json.str().find("\"dustEstimateUgM3\":null") != std::string::npos);
   ASSERT_TRUE(json.str().find("\"dust\":\"INVALID\"") != std::string::npos);
   ASSERT_TRUE(json.str().find("\"dustId\":null") != std::string::npos);
@@ -543,9 +547,11 @@ int main(int argc, char **argv) {
     reading.humidityPct = 62.0f;
     reading.temperatureHumidityValid = true;
     reading.temperatureHumiditySource = EnvironmentSource::DHT22;
-    reading.dustEstimateUgM3 = 18.5f;
-    reading.dustAdcCounts = 1120;
-    reading.dustAdcMv = 868;
+    reading.co2Ppm = 680;
+    reading.co2Valid = true;
+    reading.dustEstimateUgM3 = 25.0f;
+    reading.dustAdcCounts = 795;
+    reading.dustAdcMv = 775;
     reading.dustRawValid = true;
     reading.dustQuality = DustQuality::VALID;
     std::cout << builder.buildJson(reading, 30000, 30).str() << std::endl;

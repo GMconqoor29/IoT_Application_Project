@@ -89,19 +89,23 @@ DustReading Gp2y1010::read() {
   result.offMv = static_cast<uint16_t>(sumOffMv / kSampleCount);
   result.rawValid = true;
 
-  if (result.adcMv < DUST_MIN_VALID_MV) {
+  if (result.adcCounts == 0 || result.adcMv < DUST_MIN_VALID_MV) {
     result.quality = DustQuality::UNAVAILABLE;
     result.estimateUgM3 = NAN;
     return result;
   }
 
-  if (result.adcMv >= DUST_CLIP_MV) {
+  if (result.adcCounts >= 4095 || result.adcMv > DUST_CLIP_MV) {
     result.quality = DustQuality::INVALID;
     result.estimateUgM3 = NAN;
     return result;
   }
 
   result.quality = DustQuality::VALID;
-  result.estimateUgM3 = computeEstimateUgM3(result.adcMv);
+  if (static_cast<float>(result.adcMv) < DUST_VOC_MV) {
+    result.estimateUgM3 = NAN;
+  } else {
+    result.estimateUgM3 = computeEstimateUgM3(result.adcMv);
+  }
   return result;
 }

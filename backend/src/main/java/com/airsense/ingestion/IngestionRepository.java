@@ -136,23 +136,22 @@ public class IngestionRepository {
                 p.path("uptimeMs").asLong(),
                 p.path("reportIntervalSec").asInt(),
                 p.path("timeQuality").asText()));
-    for (String key : List.of("temperatureC", "humidityPct", "gasRelative", "dustEstimateUgM3"))
+    for (String key : List.of("temperatureC", "humidityPct", "co2Ppm", "dustEstimateUgM3"))
       values.add(number(p.path("values").path(key)));
-    for (String key : List.of("gasAdcCounts", "dustAdcCounts", "gasAdcMv", "dustAdcMv"))
+    for (String key : List.of("dustAdcCounts", "dustAdcMv"))
       values.add(number(p.path("raw").path(key)));
-    for (String key : List.of("sht30", "mq135", "dust"))
+    for (String key : List.of("sht30", "scd40", "dust"))
       values.add(p.path("quality").path(key).asText());
     values.addAll(
         Arrays.asList(
             profile.profileId(),
-            nullable(p.path("calibration").path("gasId")),
             nullable(p.path("calibration").path("dustId")),
             profile.location(),
             bytes,
             canonical(p),
             hash(canonical(p))));
     db.update(
-        "insert into measurements(id,device_id,message_id,boot_id,sequence,schema_version,measured_at,received_at,uptime_ms,report_interval_sec,time_quality,temperature_c,humidity_pct,gas_relative,dust_estimate_ug_m3,gas_adc_counts,dust_adc_counts,gas_adc_mv,dust_adc_mv,sht30_quality,mq135_quality,dust_quality,profile_id,gas_calibration_id,dust_calibration_id,location_snapshot,original_payload,canonical_payload,canonical_payload_hash) values("
+        "insert into measurements(id,device_id,message_id,boot_id,sequence,schema_version,measured_at,received_at,uptime_ms,report_interval_sec,time_quality,temperature_c,humidity_pct,co2_ppm,dust_estimate_ug_m3,dust_adc_counts,dust_adc_mv,sht30_quality,scd40_quality,dust_quality,profile_id,dust_calibration_id,location_snapshot,original_payload,canonical_payload,canonical_payload_hash) values("
             + String.join(",", Collections.nCopies(values.size(), "?"))
             + ")",
         values.toArray());

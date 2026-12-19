@@ -18,7 +18,7 @@ public class ConditionEvaluator {
     boolean unknown = false;
     int severity = 0;
     Set<String> covered = new HashSet<>();
-    for (String sensor : List.of("sht30", "mq135", "dust"))
+    for (String sensor : List.of("sht30", "scd40", "dust"))
       if (!p.path("quality").path(sensor).asText().equals("VALID")) unknown = true;
     for (var rule : rules) {
       if (!rule.enabled() || !rule.deviceId().equals(p.path("deviceId").asText())) continue;
@@ -27,12 +27,11 @@ public class ConditionEvaluator {
       var value = p.path(parameter.equals("dustAdcMv") ? "raw" : "values").path(parameter);
       String binding =
           switch (parameter) {
-            case "gasRelative" -> reading.gasCalibrationId();
             case "dustEstimateUgM3" -> reading.dustCalibrationId();
             case "dustAdcMv" -> reading.profileId();
             default -> null;
           };
-      boolean bound = List.of("gasRelative", "dustEstimateUgM3", "dustAdcMv").contains(parameter);
+      boolean bound = List.of("dustEstimateUgM3", "dustAdcMv").contains(parameter);
       if (!value.isNumber()
           || !validQuality(p, parameter)
           || (bound
@@ -57,8 +56,8 @@ public class ConditionEvaluator {
                 + " "
                 + rule.unit());
         String advice =
-            parameter.equals("gasRelative")
-                ? "Check nearby sources and ventilation; the sensor does not identify a gas."
+            parameter.equals("co2Ppm")
+                ? "CO2 is elevated; open windows or increase room ventilation."
                 : parameter.startsWith("dust")
                     ? "Check dust sources, filtration and outdoor conditions before ventilating."
                     : "Check room conditions and adjust ventilation or comfort settings.";
@@ -66,7 +65,7 @@ public class ConditionEvaluator {
             new Recommendation(rule.id(), advice, List.of(p.path("messageId").asText()), "ACTIVE"));
       }
     }
-    if (!covered.containsAll(List.of("temperatureC", "humidityPct", "gasRelative"))
+    if (!covered.containsAll(List.of("temperatureC", "humidityPct", "co2Ppm"))
         || (!covered.contains("dustAdcMv") && !covered.contains("dustEstimateUgM3")))
       unknown = true;
     return new Evaluation(
@@ -85,7 +84,7 @@ public class ConditionEvaluator {
         .path(
             parameter.startsWith("dust")
                 ? "dust"
-                : parameter.equals("gasRelative") ? "mq135" : "sht30")
+                : parameter.equals("co2Ppm") ? "scd40" : "sht30")
         .asText()
         .equals("VALID");
   }
