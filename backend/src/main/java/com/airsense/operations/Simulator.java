@@ -36,18 +36,7 @@ public final class Simulator {
     byte[] bytes = JsonSupport.MAPPER.writeValueAsBytes(p);
     String device = p.path("deviceId").asText();
     var receipts = new ArrayBlockingQueue<String>(8);
-    try (var client =
-        new MqttClient(
-            System.getenv().getOrDefault("MQTT_URI", "tcp://localhost:1883"),
-            "simulator-" + sequence,
-            new MemoryPersistence())) {
-      var options = new MqttConnectOptions();
-      options.setUserName(device);
-      String password = System.getenv("SIMULATOR_MQTT_PASSWORD");
-      if (password == null) throw new IllegalArgumentException("Set SIMULATOR_MQTT_PASSWORD.");
-      options.setPassword(password.toCharArray());
-      options.setHttpsHostnameVerificationEnabled(true);
-      client.connect(options);
+    try (var client = connect(device, "simulator-" + sequence)) {
       client.subscribe(
           "airsense/" + device + "/receipts",
           1,
@@ -115,19 +104,25 @@ public final class Simulator {
   }
 
   private static MqttClient connect(String device, String clientId) throws MqttException {
-    var client =
-        new MqttClient(
-            System.getenv().getOrDefault("MQTT_URI", "tcp://localhost:1883"),
-            clientId,
-            new MemoryPersistence());
-    var options = new MqttConnectOptions();
-    options.setUserName(device);
-    String password = System.getenv("SIMULATOR_MQTT_PASSWORD");
-    if (password == null) {
-      throw new IllegalArgumentException("Set SIMULATOR_MQTT_PASSWORD.");
+    String tlsDir = System.getenv("SIMULATOR_TLS_DIR");
+    boolean mtls = tlsDir != null && !tlsDir.isBlank();
+    String uri =
+        System.getenv()
+            .getOrDefault("MQTT_URI", mtls ? "ssl://localhost:8883" : "tcp://localhost:1883");
+    var client = new MqttClient(uri, clientId, new MemoryPersistence());
+    MqttConnectOptions options;
+    if (mtls) {
+      options = com.airsense.common.MqttTls.options(uri, tlsDir);
+    } else {
+      options = new MqttConnectOptions();
+      options.setUserName(device);
+      String password = System.getenv("SIMULATOR_MQTT_PASSWORD");
+      if (password == null) {
+        throw new IllegalArgumentException("Set SIMULATOR_MQTT_PASSWORD or SIMULATOR_TLS_DIR.");
+      }
+      options.setPassword(password.toCharArray());
+      options.setHttpsHostnameVerificationEnabled(true);
     }
-    options.setPassword(password.toCharArray());
-    options.setHttpsHostnameVerificationEnabled(true);
     client.connect(options);
     return client;
   }

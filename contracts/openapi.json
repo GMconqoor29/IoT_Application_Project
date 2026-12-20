@@ -381,7 +381,7 @@
     "/api/thresholds/{id}": {
       "put": {
         "operationId": "updateThreshold",
-        "summary": "Replace editable rule settings with optimistic concurrency",
+        "summary": "Administrator only: replace editable rule settings with optimistic concurrency",
         "security": [
           {
             "adminSession": [],
@@ -487,7 +487,7 @@
     "/api/auth/login": {
       "post": {
         "operationId": "login",
-        "summary": "Create administrator session; validate same-origin request",
+        "summary": "Create administrator or viewer session; validate same-origin request",
         "security": [],
         "requestBody": {
           "required": true,
@@ -574,7 +574,7 @@
     "/api/auth/logout": {
       "post": {
         "operationId": "logout",
-        "summary": "Invalidate session and expire session cookie",
+        "summary": "Invalidate administrator or viewer session and expire session cookie",
         "security": [
           {
             "adminSession": [],
@@ -742,7 +742,8 @@
       "adminSession": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "airsense_session"
+        "name": "airsense_session",
+        "description": "Session cookie shared by ADMIN and VIEWER. Threshold updates require ADMIN."
       },
       "csrfHeader": {
         "type": "apiKey",
@@ -2407,6 +2408,12 @@
             "minLength": 1,
             "maxLength": 128
           },
+          "otp": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "writeOnly": true,
+            "description": "Required for ADMIN. Use the current six-digit authenticator code."
+          },
           "password": {
             "type": "string",
             "minLength": 1,
@@ -2429,7 +2436,7 @@
             "maxLength": 128
           },
           "role": {
-            "const": "ADMIN"
+            "enum": ["ADMIN", "VIEWER"]
           },
           "csrfToken": {
             "type": "string",

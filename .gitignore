@@ -20,3 +20,9 @@ mosquitto/log/*
 
 # Agents
 AGENTS.md
+
+.mqtt-pki/
+backend/secrets/
+firmware/include/config/mqtt_identity.h
+firmware/include/config/secrets.h
+firmware/.pio/

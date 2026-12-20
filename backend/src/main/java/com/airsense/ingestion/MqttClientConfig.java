@@ -33,22 +33,20 @@ public class MqttClientConfig implements HealthIndicator {
       MqttListener listener,
       java.time.Clock clock,
       @Value("${airsense.mqtt.uri}") String uri,
-      @Value("${airsense.mqtt.username}") String username,
-      @Value("${airsense.mqtt.password}") String password,
+      @Value("${airsense.mqtt.username:backend}") String username,
+      @Value("${airsense.mqtt.password:}") String password,
+      @Value("${airsense.mqtt.tls-dir:}") String tlsDir,
       @Value("${airsense.mqtt.enabled}") boolean enabled)
       throws MqttException {
     this.listener = listener;
     this.clock = clock;
     this.enabled = enabled;
     client = new MqttAsyncClient(uri, "airsense-backend", new MemoryPersistence());
-    options = new MqttConnectOptions();
-    options.setUserName(username);
-    options.setPassword(password.toCharArray());
+    options = connectOptions(uri, username, password, tlsDir, enabled);
     options.setCleanSession(false);
     options.setAutomaticReconnect(true);
     options.setConnectionTimeout(10);
     options.setKeepAliveInterval(30);
-    options.setHttpsHostnameVerificationEnabled(true);
     client.setCallback(
         new MqttCallbackExtended() {
           public void connectComplete(boolean reconnect, String serverURI) {
@@ -97,6 +95,25 @@ public class MqttClientConfig implements HealthIndicator {
             }
           }
         });
+  }
+
+  private static MqttConnectOptions connectOptions(
+      String uri, String username, String password, String tlsDir, boolean enabled) {
+    if (!enabled) {
+      return new MqttConnectOptions();
+    }
+    if (tlsDir != null && !tlsDir.isBlank()) {
+      return com.airsense.common.MqttTls.options(uri, tlsDir);
+    }
+    var opts = new MqttConnectOptions();
+    opts.setHttpsHostnameVerificationEnabled(true);
+    if (username != null && !username.isBlank()) {
+      opts.setUserName(username);
+    }
+    if (password != null && !password.isEmpty()) {
+      opts.setPassword(password.toCharArray());
+    }
+    return opts;
   }
 
   @Scheduled(initialDelay = 1000, fixedDelay = 10000)

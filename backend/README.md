@@ -34,7 +34,7 @@ Services and controllers do not access JDBC. Repositories return typed rows; ori
 
 ## Build and test
 
-For a local JVM with the shared EMQX broker, load the ignored `backend/.env`
+For a local JVM with Mosquitto mTLS (set `MQTT_TLS_DIR` to the absolute backend certificate directory) or EMQX Cloud (set `MQTT_USERNAME` and `MQTT_PASSWORD` and leave `MQTT_TLS_DIR` empty), load the ignored `backend/.env`
 into the same PowerShell terminal before starting the application. Spring Boot
 does not load this file automatically:
 
@@ -49,11 +49,11 @@ local environment uses the frontend origin `http://127.0.0.1:5173` and non-Secur
 cookies for local HTTP. Use the exact browser origin; deployments require HTTPS
 and `SECURE_COOKIE=true`. The existing database password is preserved in `.env`.
 The local Compose configuration uses its own Mosquitto service and overrides MQTT
-settings; use the JVM commands above for the shared EMQX configuration.
+settings; use the JVM commands above for the local mTLS configuration.
 
 Building and unit tests need no live broker. PostgreSQL/HTTP integration tests
 require separate `TEST_DATABASE_*` variables. `RUN_MQTT_TESTS=true` starts isolated
-Docker test services; it does not target the shared EMQX broker. The example env
+Docker test services; it does not target the running broker. The example env
 file documents these opt-in variables without enabling integration tests.
 
 ```powershell
@@ -137,9 +137,9 @@ preserved; changing those environment variables does not recreate their database
 
 `docker-compose.yml` (at the repository root) defines the local stack (`mosquitto`, `database`, and `backend`). For hardened local profiles, keep ports bound to loopback, use authenticated MQTT within the local Docker network, and only use non-Secure HTTP cookies in local development.
 
-1. Create `backend/secrets/` and a Mosquitto password file named `mosquitto.passwd`. With Mosquitto installed, run `mosquitto_passwd -c backend/secrets/mosquitto.passwd backend`, then `mosquitto_passwd backend/secrets/mosquitto.passwd AIRSENSE-001`. Both prompt for passwords. The second command must omit `-c` so it preserves the backend account. Ensure the container can read this file.
-2. Set `DATABASE_PASSWORD` and `MQTT_PASSWORD` in your shell; MQTT_PASSWORD must match the backend broker account. There are no default passwords. `backend/.env.example` lists variable names but is not automatically loaded by root Compose.
-3. Run `docker compose up -d --build`. Flyway creates/validates the schema when the backend starts.
+1. For mTLS mode, follow [mTLS provisioning](../mosquitto/README.md) and pass `-f docker-compose.yml -f docker-compose.mtls.yml`.
+2. Set `DATABASE_PASSWORD` (and `MQTT_PASSWORD` when not using `MQTT_TLS_DIR`) in your shell or `.env`.
+3. Run `docker compose up -d --build` (or add `-f docker-compose.mtls.yml` for mTLS). Flyway creates/validates the schema when the backend starts.
 4. Explicitly install simulator data into this **test deployment**:
 
 ```powershell
@@ -150,7 +150,7 @@ The provisioning script is intentionally non-idempotent: reusing immutable IDs m
 
 5. Query `http://localhost:8080/api/devices` and `http://localhost:8080/actuator/health`. Health separately reports database and broker availability; MQTT-disabled tests report UNKNOWN for that component.
 
-For a local JVM instead, supply `DATABASE_URL` (JDBC URL), `DATABASE_USER`, `DATABASE_PASSWORD`, `MQTT_URI`, `MQTT_USERNAME`, `MQTT_PASSWORD`, `APP_ORIGIN`, and `SECURE_COOKIE`, then run `java -jar backend/target/airsense-backend-1.0.0.jar`.
+For a local JVM instead, supply `DATABASE_URL` (JDBC URL), `DATABASE_USER`, `DATABASE_PASSWORD`, `MQTT_URI`, either `MQTT_TLS_DIR` (for mTLS) or `MQTT_USERNAME` + `MQTT_PASSWORD` (for username/password brokers such as EMQX Cloud), `APP_ORIGIN`, and `SECURE_COOKIE`, then run `java -jar backend/target/airsense-backend-1.0.0.jar`.
 
 ## Administrator provisioning
 
@@ -164,7 +164,7 @@ Login with JSON `{ "username": "...", "password": "..." }` at `POST /api/auth/lo
 
 ## Simulator and commissioning
 
-Set `SIMULATOR_MQTT_PASSWORD` to the AIRSENSE-001 broker password and `MQTT_URI` to the test broker. After simulator provisioning:
+Set either `SIMULATOR_TLS_DIR` (e.g. the absolute path of `.mqtt-pki/AIRSENSE-001` with `MQTT_URI=ssl://localhost:8883`) or `SIMULATOR_MQTT_PASSWORD` (with `MQTT_URI=tcp://localhost:1883` or `ssl://<host>:8883`). Stop the physical device first. After simulator provisioning:
 
 ```powershell
 java -Dloader.main=com.airsense.operations.Simulator -cp backend/target/airsense-backend-1.0.0.jar org.springframework.boot.loader.launch.PropertiesLauncher contracts/fixtures/valid/telemetry-normal.json
@@ -184,8 +184,8 @@ Gas calibration uses `gasAdcMv / baselineAdcMv` with absolute tolerance 0.001. T
 
 ## Deployment and operational limits
 
-- For deployment, configure Mosquitto TLS using `deploy/mosquitto-tls.conf.example`, change MQTT_URI to `ssl://broker-host:8883`, and install the issuing CA into the JVM truststore. Hostname verification remains enabled. Use HTTPS termination, set the actual APP_ORIGIN, and leave SECURE_COOKIE=true.
-- Keep broker ACLs per device and backend identity; provision broker passwords separately from application users. Never commit `.env`, password files, tokens, private keys, or database dumps.
+- Follow [mTLS setup](../mosquitto/README.md). The MQTT client trusts the local CA in MQTT_TLS_DIR and verifies the broker hostname. Use HTTPS termination, set the actual APP_ORIGIN, and leave SECURE_COOKIE=true.
+- Keep broker ACLs per device and backend identity; use separate certificates for every device. Never commit `.env`, password files, tokens, private keys, or database dumps.
 - The single MQTT worker has 256 pending slots. Saturation or database failure produces no application receipt; the node must keep/retry its durable queue. MQTT PUBACK is not storage confirmation. After commit, publishing failure cannot undo evidence.
 - Rejection evidence is capped, so original rejection timestamps are stable only while the outcome remains retained. Unparseable/oversized envelopes do not receive an arbitrary identity receipt. The operational retention cap intentionally allows oldest rejection evidence to expire.
 - Metadata observations are stored separately; trusted location/profile history is not overwritten from descriptive messages. Retained online state cannot establish connectivity after restart. A fresh heartbeat or newly received telemetry can establish it.
@@ -206,3 +206,43 @@ psql --dbname=airsense_restore_check -c 'SELECT count(*) FROM measurements; SELE
 ```
 
 Use a newly named restore-check database; never restore over the running trial database. Compare measurement counts, representative original payload hashes, profiles, calibration IDs, users, and current thresholds against the source. Start an isolated backend against the restored database and verify latest/history/statistics. A documented procedure is not proof of a successful restore; record execution and results in `docs/IMPLEMENTATION_VERIFICATION.md`.
+
+## Viewer and administrator access
+
+Monitoring and threshold reads remain public. Only ADMIN can PUT a threshold.
+A signed-in VIEWER receives HTTP 403 for edits. Both roles can log out.
+The backend reads the current role and enabled flag from PostgreSQL for every protected request.
+The existing HttpOnly session cookie and Origin/CSRF checks apply to both roles.
+
+After Flyway migration V6, use the administrator provisioning command above with
+the final argument viewer and environment variables VIEWER_USERNAME and VIEWER_PASSWORD.
+Use the same database settings and password requirements. No default accounts are created.
+
+## Administrator two-factor authentication
+
+Before deploying V7, enroll each existing administrator in a private terminal.
+From the repository root run `python3 backend/tools/enroll_totp.py USERNAME`.
+Use the exact account name. Add the displayed key to a time-based authenticator
+and enter its six-digit code in the terminal. Close the private terminal after setup.
+This command provisions only the second factor. Create the account separately with Provision.
+V7 expires existing admin sessions. An administrator without a readable key cannot log in.
+Viewers still use passwords alone.
+
+The default key directory is backend/secrets/totp. Compose mounts it read-only.
+For a standalone JVM started outside backend, set TOTP_DIR to the absolute host directory.
+Restrict filesystem access, including backups. On Linux grant the backend container UID 10001
+read access and directory traversal. Windows inherits permissions from the parent directory.
+Keep server and phone time synchronized. The backend accepts one adjacent 30-second step
+in either direction and atomically consumes the step with session creation.
+To recover a lost factor, disable the account, invalidate sessions and remove its old key
+under operator control before re-enrolling. Retire keys when deleting or renaming accounts.
+
+## Telemetry delivery
+
+Only state and metadata may be replayed by the broker as retained messages.
+The backend ignores MQTT deliveries flagged as retained telemetry, including known IDs.
+MQTT 3.1.1 may deliver the original live publish without that flag.
+V8 checks the SHA-256 digest of canonical JSON for new rows. Prior rows are checked
+when replayed, without a bulk migration. This detects inconsistent data, not a malicious
+database operator able to replace both fields. Matching retries receive their original
+receipt. Conflicting content is rejected. Late samples remain historical evidence.

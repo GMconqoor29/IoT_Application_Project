@@ -38,7 +38,7 @@ public final class IngestionModels {
 
   public record TrustedContext(Profile profile, Calibration gas, Calibration dust) {}
 
-  public record Accepted(String canonicalPayload, Instant receivedAt) {}
+  public record Accepted(String canonicalPayload, Instant receivedAt, byte[] digest) {}
 
   public record Receipt(
       int schemaVersion,

@@ -19,7 +19,8 @@ airsense:
   mqtt:
     uri: ${MQTT_URI:ssl://localhost:8883}
     username: ${MQTT_USERNAME:backend}
-    password: ${MQTT_PASSWORD}
+    password: ${MQTT_PASSWORD:}
+    tls-dir: ${MQTT_TLS_DIR:}
     enabled: ${MQTT_ENABLED:true}
   origin: ${APP_ORIGIN:https://localhost}
   secure-cookie: ${SECURE_COOKIE:true}

@@ -20,6 +20,7 @@ public class AuthService {
   private final TransactionTemplate tx;
   private final String origin;
   private final Clock clock;
+  private final java.nio.file.Path totpDir;
   private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(12);
   private final String dummy = passwords.encode(UUID.randomUUID().toString());
   private final SecureRandom random = new SecureRandom();
@@ -31,7 +32,9 @@ public class AuthService {
       AuthRepository repository,
       PlatformTransactionManager manager,
       @Value("${airsense.origin}") String origin,
-      Clock clock) {
+      Clock clock,
+      @Value("${TOTP_DIR:./secrets/totp}") String directory) {
+    this.totpDir = java.nio.file.Path.of(directory);
     this.repository = repository;
     this.tx = new TransactionTemplate(manager);
     this.origin = origin;
@@ -52,31 +55,48 @@ public class AuthService {
       throw new ApiException(400, "INVALID_REQUEST", "Password exceeds 72 UTF-8 bytes.");
     var user = repository.user(username).orElse(null);
     boolean match = passwords.matches(password, user == null ? dummy : user.passwordHash());
-    if (!match || user == null || !user.enabled() || !user.role().equals("ADMIN"))
+    if (!match
+        || user == null
+        || !user.enabled()
+        || !Set.of("ADMIN", "VIEWER").contains(user.role()))
       throw new ApiException(401, "UNAUTHORIZED", "Invalid credentials.");
+    boolean admin = user.role().equals("ADMIN");
+    long step =
+        admin
+            ? Totp.verify(totpDir, username, body.otp(), clock.instant().getEpochSecond() / 30)
+            : -1;
     String session = token(), csrf = token();
     tx.executeWithoutResult(
         status -> {
+          if (admin && (step < 0 || !repository.consumeStep(user.id(), step)))
+            throw new ApiException(401, "UNAUTHORIZED", "Invalid credentials.");
           repository.invalidate(hash(previousToken));
-          repository.create(hash(session), user.id(), hash(csrf));
+          repository.create(hash(session), user.id(), hash(csrf), admin);
         });
-    return new LoginResult(new SessionResponse(username, "ADMIN", csrf), session);
+    return new LoginResult(new SessionResponse(username, user.role(), csrf), session);
   }
 
   public UUID authorize(String token, String suppliedOrigin, String csrf) {
-    var session =
-        repository
-            .session(hash(token))
-            .orElseThrow(
-                () -> new ApiException(401, "UNAUTHORIZED", "Administrator session required."));
-    checkOrigin(suppliedOrigin);
-    if (csrf == null || !MessageDigest.isEqual(session.csrfHash(), hash(csrf)))
-      throw new ApiException(403, "FORBIDDEN", "CSRF verification failed.");
+    var session = verifiedSession(token, suppliedOrigin, csrf);
+    if (!"ADMIN".equals(session.role())) {
+      throw new ApiException(403, "FORBIDDEN", "Administrator access required.");
+    }
     return session.userId();
   }
 
+  private Session verifiedSession(String token, String suppliedOrigin, String csrf) {
+    var session =
+        repository
+            .session(hash(token))
+            .orElseThrow(() -> new ApiException(401, "UNAUTHORIZED", "Sign in required."));
+    checkOrigin(suppliedOrigin);
+    if (csrf == null || !MessageDigest.isEqual(session.csrfHash(), hash(csrf)))
+      throw new ApiException(403, "FORBIDDEN", "CSRF verification failed.");
+    return session;
+  }
+
   public void logout(String token, String suppliedOrigin, String csrf) {
-    authorize(token, suppliedOrigin, csrf);
+    verifiedSession(token, suppliedOrigin, csrf);
     repository.invalidate(hash(token));
   }
 

@@ -32,10 +32,12 @@ public class IngestionRepository {
   public Optional<Accepted> accepted(String device, String message) {
     return db
         .query(
-            "select canonical_payload,received_at from measurements where device_id=? and message_id=?",
+            "select canonical_payload,received_at,canonical_payload_hash from measurements where device_id=? and message_id=?",
             (r, n) ->
                 new Accepted(
-                    r.getString("canonical_payload"), r.getTimestamp("received_at").toInstant()),
+                    r.getString("canonical_payload"),
+                    r.getTimestamp("received_at").toInstant(),
+                    r.getBytes("canonical_payload_hash")),
             device,
             message)
         .stream()

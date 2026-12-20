@@ -18,6 +18,9 @@ export default function RuleEditor({ rule, readOnly, session, onExpired, onSaved
   }
   async function save(e) {
     e.preventDefault();
+    if (readOnly) {
+      return;
+    }
     setValidation('');
     setError(null);
     setMessage('');

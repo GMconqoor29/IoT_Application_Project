@@ -34,6 +34,8 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     container_name: iot-backend
+    volumes:
+      - ./backend/secrets/totp:/app/secrets/totp:ro
     depends_on:
       database:
         condition: service_healthy
@@ -46,7 +48,9 @@ services:
       MQTT_URI: ${MQTT_URI:-tcp://mosquitto:1883}
       MQTT_USERNAME: ${MQTT_USERNAME:-backend}
       MQTT_PASSWORD: ${MQTT_PASSWORD:-airsense_mqtt_pass}
+      MQTT_TLS_DIR: ${MQTT_TLS_DIR:-}
       MQTT_ENABLED: "true"
+      TOTP_DIR: /app/secrets/totp
       APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:5173}
       SECURE_COOKIE: "false"
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}

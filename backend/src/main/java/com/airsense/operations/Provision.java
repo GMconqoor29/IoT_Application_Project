@@ -7,11 +7,12 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 /** Explicit offline administration: never invoked by application startup or MQTT. */
 public final class Provision {
   public static void main(String[] args) throws Exception {
-    if (args.length != 1 || !args[0].equals("admin"))
+    if (args.length != 1 || !Set.of("admin", "viewer").contains(args[0]))
       throw new IllegalArgumentException(
-          "Usage: Provision admin; provide DATABASE_URL, DATABASE_USER, DATABASE_PASSWORD, ADMIN_USERNAME, ADMIN_PASSWORD.");
-    String username = required("ADMIN_USERNAME").strip().toLowerCase(Locale.ROOT),
-        password = required("ADMIN_PASSWORD");
+          "Usage: Provision admin|viewer; provide DATABASE_URL, DATABASE_USER, DATABASE_PASSWORD, <ROLE>_USERNAME, <ROLE>_PASSWORD.");
+    String role = args[0].toUpperCase(Locale.ROOT);
+    String username = required(role + "_USERNAME").strip().toLowerCase(Locale.ROOT),
+        password = required(role + "_PASSWORD");
     if (username.isEmpty()
         || username.length() > 128
         || password.length() < 12
@@ -25,13 +26,14 @@ public final class Provision {
                 required("DATABASE_PASSWORD"));
         var statement =
             connection.prepareStatement(
-                "insert into users(id,username,password_hash,role) values(?,?,?,'ADMIN')")) {
+                "insert into users(id,username,password_hash,role) values(?,?,?,?)")) {
       statement.setObject(1, UUID.randomUUID());
       statement.setString(2, username);
       statement.setString(3, new BCryptPasswordEncoder(12).encode(password));
+      statement.setString(4, role);
       statement.executeUpdate();
     }
-    System.out.println("Administrator created.");
+    System.out.println(role + " created.");
   }
 
   private static String required(String key) {

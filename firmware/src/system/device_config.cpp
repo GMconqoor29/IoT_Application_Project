@@ -8,8 +8,6 @@ namespace {
 constexpr const char *NVS_NAMESPACE = "airsense";
 }  // namespace
 
-// Lưu ý: khi khởi động, firmware LUÔN dùng cấu hình trong include/config.h.
-// Giá trị lưu qua Serial (NVS) chỉ có hiệu lực cho tới lần khởi động lại.
 DeviceConfig DeviceConfig::defaults() {
   return DeviceConfig{
       DEFAULT_WIFI_SSID,
@@ -71,6 +69,11 @@ DeviceConfig DeviceConfig::load() {
   config.mqttPort = prefs.getUShort("mqtt_port", config.mqttPort);
   config.mqttUser = prefs.getString("mqtt_user", config.mqttUser);
   config.mqttPass = prefs.getString("mqtt_pass", config.mqttPass);
+#ifdef AIRSENSE_MQTT_MTLS
+  if (config.mqttPort == 1883) {
+    config.mqttPort = 8883;
+  }
+#endif
 
   prefs.end();
   return config;
