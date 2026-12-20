@@ -76,7 +76,7 @@ public class AlertDispatcher {
   private void failed(Notification n, Exception e) {
     int attempts = n.attempts() + 1;
     String error =
-        e instanceof IOException && e.getMessage() != null
+        e instanceof IOException && e.getMessage() != null && e.getMessage().startsWith("Telegram ")
             ? e.getMessage()
             : e.getClass().getSimpleName();
     if (error.length() > 256) {

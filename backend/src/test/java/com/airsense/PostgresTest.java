@@ -71,7 +71,8 @@ class PostgresTest {
     ingestion =
         new IngestionService(
             new IngestionRepository(db), new TelemetryValidator(contracts), manager, alerts);
-    thresholds = new ThresholdService(new ThresholdRepository(db), new ThresholdValidator());
+    thresholds =
+        new ThresholdService(new ThresholdRepository(db), new ThresholdValidator(), alerts);
     monitoringRepository = new MonitoringRepository(db);
     measurements =
         new MonitoringService(
@@ -354,6 +355,9 @@ class PostgresTest {
     if (stored != null && !at.isAfter(stored.toInstant())) {
       at = stored.toInstant().truncatedTo(java.time.temporal.ChronoUnit.MILLIS).plusMillis(1);
     }
+    while (at.isAfter(Instant.now())) {
+      Thread.sleep(2);
+    }
     p.put("measuredAt", at.toString());
     return p;
   }
@@ -485,6 +489,18 @@ class PostgresTest {
     assertEquals(
         400,
         assertThrows(
+                ApiException.class,
+                () -> alerts.page("AIRSENSE-001", "ACTIVE", null, null, 1, first.nextCursor()))
+            .status);
+    assertEquals(
+        400,
+        assertThrows(
+                ApiException.class,
+                () -> alerts.page("AIRSENSE-001", null, null, null, 1, first.nextCursor()))
+            .status);
+    assertEquals(
+        400,
+        assertThrows(
                 ApiException.class, () -> alerts.page("AIRSENSE-001", "OPEN", null, null, 10, null))
             .status);
     assertEquals(
@@ -515,5 +531,40 @@ class PostgresTest {
             db.update(
                 "insert into alerts select (md5(random()::text))::uuid,device_id,threshold_id,threshold_revision,parameter,unit,location_snapshot,level,status,resolution,recommendation,opened_at,opened_value,opened_measurement_id,peak_value,last_value,last_measured_at,last_measurement_id from alerts where status='ACTIVE' and parameter='co2Ppm' limit 1"));
     ingestCo2(800);
+  }
+
+  @Test
+  void disablingRuleImmediatelyResolvesActiveAlertWithoutNewMeasurement() throws Exception {
+    UUID actor = UUID.randomUUID();
+    db.update(
+        "insert into users(id,username,password_hash,role) values(?,?,?,'ADMIN')",
+        actor,
+        "alert-admin-" + actor,
+        new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12)
+            .encode("long-test-password"));
+    ingestCo2(1700);
+    var opened = newestCo2Alert();
+    assertEquals("ACTIVE", opened.status());
+    long revision =
+        db.queryForObject("select revision from thresholds where id='co2-rule-001'", Long.class);
+    var bounds = new ThresholdModels.Bounds(null, new java.math.BigDecimal("1000"));
+    var alertBounds = new ThresholdModels.Bounds(null, new java.math.BigDecimal("1500"));
+    var recovery = new ThresholdModels.Bounds(null, new java.math.BigDecimal("900"));
+    try {
+      var disable =
+          new ThresholdModels.Update(revision, "UPPER", bounds, alertBounds, recovery, false);
+      thresholds.update("co2-rule-001", disable, actor);
+      var resolved = newestCo2Alert();
+      assertEquals(opened.id(), resolved.id());
+      assertEquals("RESOLVED", resolved.status());
+      assertEquals("RULE_DISABLED", resolved.resolution());
+      assertNotNull(resolved.resolvedAt());
+    } finally {
+      long currentRevision =
+          db.queryForObject("select revision from thresholds where id='co2-rule-001'", Long.class);
+      var enable =
+          new ThresholdModels.Update(currentRevision, "UPPER", bounds, alertBounds, recovery, true);
+      thresholds.update("co2-rule-001", enable, actor);
+    }
   }
 }

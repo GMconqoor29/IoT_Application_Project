@@ -11,8 +11,12 @@ import com.airsense.alert.AlertModels.Active;
 import com.airsense.alert.AlertModels.Notification;
 import com.airsense.alert.AlertPolicy;
 import com.airsense.alert.AlertPolicy.Action;
+import com.airsense.alert.AlertService;
 import com.airsense.alert.TelegramNotifier;
+import com.airsense.common.ApiException;
 import com.airsense.common.JsonSupport;
+import com.airsense.monitoring.FreshnessPolicy;
+import com.airsense.monitoring.MonitoringModels.Measurement;
 import com.airsense.threshold.ThresholdLevels;
 import com.airsense.threshold.ThresholdModels.Bounds;
 import com.airsense.threshold.ThresholdModels.Rule;
@@ -200,8 +204,80 @@ class AlertPolicyTest {
     } finally {
       server.stop(0);
     }
+    var closed =
+        new TelegramNotifier(
+            "secret-token", "12345", "http://127.0.0.1:" + server.getAddress().getPort());
+    var transportFailure = assertThrows(IOException.class, () -> closed.send("after-stop"));
+    assertFalse(transportFailure.getMessage().contains("secret-token"));
+    assertTrue(transportFailure.getMessage().startsWith("Telegram "));
     assertFalse(new TelegramNotifier("", "12345", "http://unused").enabled());
     assertFalse(new TelegramNotifier("token", " ", "http://unused").enabled());
+  }
+
+  @Test
+  void freshAcquisitionRejectsMissingStaleAndFutureReadings() {
+    Instant now = Instant.parse("2026-11-06T07:00:00Z");
+    Measurement fresh =
+        new Measurement(JsonSupport.parse("{}"), now, now.minusSeconds(90), 30, "p", null, null);
+    Measurement stale =
+        new Measurement(JsonSupport.parse("{}"), now, now.minusSeconds(91), 30, "p", null, null);
+    Measurement future =
+        new Measurement(JsonSupport.parse("{}"), now, now.plusSeconds(1), 30, "p", null, null);
+    Measurement unsynced = new Measurement(JsonSupport.parse("{}"), now, null, 30, "p", null, null);
+    assertTrue(FreshnessPolicy.freshAcquisition(fresh, now));
+    assertFalse(FreshnessPolicy.freshAcquisition(stale, now));
+    assertFalse(FreshnessPolicy.freshAcquisition(future, now));
+    assertFalse(FreshnessPolicy.freshAcquisition(unsynced, now));
+    assertFalse(FreshnessPolicy.freshAcquisition(null, now));
+  }
+
+  @Test
+  void alertCursorRoundTripsAndRejectsFilterMismatches() {
+    Instant from = Instant.parse("2026-11-01T00:00:00Z");
+    Instant to = Instant.parse("2026-11-02T00:00:00Z");
+    String openedAt = "2026-11-01T12:00:00Z";
+    UUID id = UUID.fromString("6f1c2a9e-4b7d-4c3a-9e21-8d5f0b7a1c34");
+    String cursor =
+        AlertService.encodeCursor(openedAt, id.toString(), "AIRSENSE-001", "RESOLVED", from, to);
+    AlertService.Cursor decoded =
+        AlertService.decodeCursor(cursor, "AIRSENSE-001", "RESOLVED", from, to);
+    assertEquals(Instant.parse(openedAt), decoded.openedAt());
+    assertEquals(id, decoded.id());
+    assertEquals(
+        400,
+        assertThrows(
+                ApiException.class,
+                () -> AlertService.decodeCursor(cursor, "AIRSENSE-002", "RESOLVED", from, to))
+            .status);
+    assertEquals(
+        400,
+        assertThrows(
+                ApiException.class,
+                () -> AlertService.decodeCursor(cursor, "AIRSENSE-001", "ACTIVE", from, to))
+            .status);
+    assertEquals(
+        400,
+        assertThrows(
+                ApiException.class,
+                () ->
+                    AlertService.decodeCursor(
+                        cursor, "AIRSENSE-001", "RESOLVED", from.plusSeconds(1), to))
+            .status);
+    assertEquals(
+        400,
+        assertThrows(
+                ApiException.class,
+                () ->
+                    AlertService.decodeCursor(
+                        cursor, "AIRSENSE-001", "RESOLVED", from, to.plusSeconds(1)))
+            .status);
+    assertEquals(
+        400,
+        assertThrows(
+                ApiException.class,
+                () ->
+                    AlertService.decodeCursor("not-a-cursor", "AIRSENSE-001", "RESOLVED", from, to))
+            .status);
   }
 
   @Test

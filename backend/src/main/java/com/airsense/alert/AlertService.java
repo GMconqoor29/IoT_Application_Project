@@ -6,13 +6,16 @@ import com.airsense.alert.AlertModels.AlertPage;
 import com.airsense.alert.AlertModels.LatestReading;
 import com.airsense.alert.AlertPolicy.Decision;
 import com.airsense.common.ApiException;
+import com.airsense.common.JsonSupport;
 import com.airsense.monitoring.ConditionEvaluator;
+import com.airsense.monitoring.FreshnessPolicy;
 import com.airsense.monitoring.MonitoringService;
 import com.airsense.threshold.ThresholdLevels;
 import com.airsense.threshold.ThresholdModels.Rule;
 import com.airsense.threshold.ThresholdRepository;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AlertService {
+  public record Cursor(Instant openedAt, UUID id) {}
+
   private static final List<String> STATUSES = List.of("ACTIVE", "RESOLVED");
 
   private final AlertRepository repository;
@@ -50,17 +55,30 @@ public class AlertService {
     if (latest.isEmpty()) {
       return;
     }
+    var reading = latest.get();
+    if (!FreshnessPolicy.freshAcquisition(reading.measurement(), clock.instant())) {
+      return;
+    }
     Map<String, Active> open = new HashMap<>();
     for (Active active : repository.active(device)) {
       open.put(active.parameter(), active);
     }
     for (Rule rule : thresholds.list(device)) {
-      apply(rule, open.get(rule.parameter()), latest.get());
+      apply(rule, open.get(rule.parameter()), reading);
     }
   }
 
+  /** Closes any open episode immediately when an administrator disables its rule. */
+  @Transactional
+  public void resolveDisabledRule(String device, String parameter) {
+    repository.lock(device);
+    repository.resolveRuleDisabled(device, parameter, clock.instant());
+  }
+
   private void apply(Rule rule, Active current, LatestReading latest) {
-    if (current != null && current.lastMeasurementId().equals(latest.measurementId())) {
+    if (current != null
+        && rule.enabled()
+        && current.lastMeasurementId().equals(latest.measurementId())) {
       return;
     }
     var reading = latest.measurement();
@@ -135,18 +153,9 @@ public class AlertService {
     Instant afterOpenedAt = null;
     UUID afterId = null;
     if (cursor != null) {
-      try {
-        var parts =
-            new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8)
-                .split("\\|", -1);
-        if (parts.length != 2) {
-          throw new IllegalArgumentException();
-        }
-        afterOpenedAt = Instant.parse(parts[0]);
-        afterId = UUID.fromString(parts[1]);
-      } catch (RuntimeException e) {
-        throw new ApiException(400, "INVALID_REQUEST", "Invalid cursor.");
-      }
+      Cursor decoded = decodeCursor(cursor, device, status, fromAt, toAt);
+      afterOpenedAt = decoded.openedAt();
+      afterId = decoded.id();
     }
     List<Alert> rows =
         repository.page(device, status, fromAt, toAt, afterOpenedAt, afterId, limit + 1);
@@ -154,11 +163,50 @@ public class AlertService {
     if (rows.size() > limit) {
       rows = rows.subList(0, limit);
       Alert last = rows.getLast();
-      next =
-          Base64.getUrlEncoder()
-              .withoutPadding()
-              .encodeToString((last.openedAt() + "|" + last.id()).getBytes(StandardCharsets.UTF_8));
+      next = encodeCursor(last.openedAt(), last.id(), device, status, fromAt, toAt);
     }
     return new AlertPage(List.copyOf(rows), next);
+  }
+
+  public static String encodeCursor(
+      String openedAt, String id, String device, String status, Instant from, Instant to) {
+    String tag = filterTag(device, status, from, to);
+    return Base64.getUrlEncoder()
+        .withoutPadding()
+        .encodeToString((openedAt + "|" + id + "|" + tag).getBytes(StandardCharsets.UTF_8));
+  }
+
+  public static Cursor decodeCursor(
+      String cursor, String device, String status, Instant from, Instant to) {
+    try {
+      var parts =
+          new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8)
+              .split("\\|", -1);
+      if (parts.length != 3) {
+        throw new IllegalArgumentException();
+      }
+      Instant openedAt = Instant.parse(parts[0]);
+      UUID id = UUID.fromString(parts[1]);
+      String expected = filterTag(device, status, from, to);
+      if (!MessageDigest.isEqual(
+          parts[2].getBytes(StandardCharsets.UTF_8), expected.getBytes(StandardCharsets.UTF_8))) {
+        throw new IllegalArgumentException();
+      }
+      return new Cursor(openedAt, id);
+    } catch (RuntimeException e) {
+      throw new ApiException(400, "INVALID_REQUEST", "Invalid cursor.");
+    }
+  }
+
+  private static String filterTag(String device, String status, Instant from, Instant to) {
+    String raw =
+        device
+            + "|"
+            + (status == null ? "" : status)
+            + "|"
+            + (from == null ? "" : from)
+            + "|"
+            + (to == null ? "" : to);
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(JsonSupport.hash(raw));
   }
 }

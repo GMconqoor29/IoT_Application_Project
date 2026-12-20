@@ -166,6 +166,18 @@ public class AlertRepository {
         id);
   }
 
+  /** Closes an open episode for a disabled rule without requiring a new measurement. */
+  public void resolveRuleDisabled(String device, String parameter, Instant now) {
+    db.update(
+        "update alerts set status='RESOLVED',resolution='RULE_DISABLED',"
+            + "resolved_at=greatest(?,opened_at),resolved_measurement_id=null,"
+            + "notify_pending=false,updated_at=now() "
+            + "where device_id=? and parameter=? and status='ACTIVE'",
+        timestamp(now),
+        device,
+        parameter);
+  }
+
   /**
    * One page ordered newest first. The keyset is (opened_at, id), so pages stay stable while new
    * episodes open.

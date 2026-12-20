@@ -47,7 +47,12 @@ public class TelegramNotifier {
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build();
-    var response = http.send(request, HttpResponse.BodyHandlers.discarding());
+    HttpResponse<Void> response;
+    try {
+      response = http.send(request, HttpResponse.BodyHandlers.discarding());
+    } catch (IOException e) {
+      throw new IOException("Telegram request failed: " + e.getClass().getSimpleName());
+    }
     if (response.statusCode() / 100 != 2) {
       throw new IOException("Telegram answered HTTP " + response.statusCode());
     }
