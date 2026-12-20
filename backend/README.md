@@ -9,7 +9,10 @@ Java 21 / Spring Boot 3.5.7, PostgreSQL 17, Flyway, and MQTT. The existing `cont
 - Public devices/latest/history/statistics endpoints, current severity/recommendations, independent quality and freshness, and mixed-calibration rejection.
 - Persisted history snapshot membership with 15-minute cursors, filter binding, 100/500 default/maximum page sizes, and a 31-day range limit. At most 1,000 live snapshots; capacity exhaustion returns 503.
 - BCrypt administrators, hashed session/CSRF verification, absolute eight-hour sessions, login rotation, logout, exact Origin checks, login throttling, request limits, and atomic revision-checked threshold edits. The next poll reads the committed rule directly.
-- Dashboard conditions and recommendations are calculated on demand using current rules. Notification counters, rule caches, and startup evaluation are removed. External notification delivery remains optional and unimplemented.
+- Dashboard conditions and recommendations are calculated on demand using current rules. Notification counters, rule caches, and startup evaluation are removed.
+- Durable alert episodes (migration V5, `alerts` table) with recovery-band hysteresis: an episode opens when the newest measurement reaches a warning or alert bound, may escalate WARNING→ALERT but never de-escalates, and resolves only when the value is strictly back inside the recovery band (`RECOVERED`) or the rule is disabled (`RULE_DISABLED`). Missing or untrustworthy readings hold an episode unchanged; only the device's newest synchronized measurement is evaluated, so late records never reopen or close episodes. Evaluation runs in its own transaction after the measurement commits, so an alert failure never affects ingestion.
+- `GET /api/devices/{id}/alerts` (public) lists episodes newest first with optional `status`, `from`/`to` (opening time, at most 31 days), `limit` (1–200, default 50) and an opaque keyset `cursor`.
+- Optional Telegram delivery: one self-contained message (device, location, parameter, value, time, advice) when an episode opens and when it escalates, through a transactional outbox (`notify_*` columns) drained every `ALERT_DISPATCH_INTERVAL_MS` (default 3 s) with exponential backoff (5 s doubling to 5 min, 8 attempts). Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; without them alerts stay dashboard-only. Recovery sends no message, and an undelivered message is dropped once its episode resolves. Times are shown in `ALERT_TIME_ZONE` (default `Asia/Ho_Chi_Minh`).
 
 The migration account currently owns the schema. Use a separately managed migration account and least-privilege application role for a shared deployment. Keep measurement/profile/calibration triggers enabled. The application uses a single MQTT client identity and one bounded ingestion worker; deploy one backend consumer instance.
 
@@ -20,6 +23,7 @@ The implementation follows [AGENTS.md](../AGENTS.md) and [docs/mqtt-topics.md](.
 | Package | Files and responsibilities |
 |---|---|
 | ingestion | MqttClientConfig owns lifecycle/readiness and the bounded worker; MqttListener dispatches messages and publishes committed receipts; IngestionService coordinates transactions; IngestionRepository owns SQL; TelemetryValidator checks trusted semantics; IngestionModels contains typed context/results. |
+| alert | AlertPolicy is the pure hysteresis state machine; AlertService evaluates the newest measurement per rule and serves pages; AlertRepository owns episode/outbox SQL; AlertDispatcher delivers the outbox on a schedule; TelegramNotifier sends Bot API messages; AlertMessage formats them; AlertController exposes the list endpoint. |
 | monitoring | MonitoringController exposes four reads; MonitoringService assembles responses and pagination; MonitoringRepository owns queries/snapshot membership; FreshnessPolicy uses an injected Clock; ConditionEvaluator calculates severity without side effects; MonitoringModels contains records. |
 | threshold | ThresholdController validates wire input and invokes AdminGuard; ThresholdService coordinates updates; ThresholdRepository performs revision-checked SQL; ThresholdValidator checks bounds; ThresholdModels contains rules and updates. |
 | auth | AuthController owns cookies; AdminGuard extracts request credentials; AuthService handles credentials, throttling, session rotation and CSRF; AuthRepository owns persistence; AuthModels redacts secret-bearing records. |
@@ -167,6 +171,12 @@ java -Dloader.main=com.airsense.operations.Simulator -cp backend/target/airsense
 ```
 
 This publishes one fresh synthetic record, waits for STORED, replays the same bytes, and verifies the receipt is unchanged. It is a smoke-test publisher, not firmware or a durable device queue.
+
+To demonstrate an alert episode without hardware, append CO2 values; each becomes one fresh record (`SIMULATOR_STEP_MS` sets the pause, default 2000 ms). With the provisioned rule (warning 1000, alert 1500, recovery 900 ppm) this opens a WARNING, holds it inside the hysteresis band, escalates to ALERT, and recovers:
+
+```powershell
+java -Dloader.main=com.airsense.operations.Simulator -cp backend/target/airsense-backend-1.0.0.jar org.springframework.boot.loader.launch.PropertiesLauncher contracts/fixtures/valid/telemetry-normal.json 800 1100 950 1600 1200 880
+```
 
 Real hardware requires separate device/profile/calibration IDs and commissioning evidence. Insert the device, validated acquisition profile, immutable calibration records, and `(device_id, boot_id, profile_id, location_snapshot)` binding through trusted administration **before** sending each new boot's telemetry. MQTT metadata never provisions these records. New profile settings require a new profile ID and new boot. The backend validates a full profile definition against `adc-profile.schema.json` as well as database bounds.
 

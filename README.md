@@ -18,6 +18,7 @@ An end-to-end, enterprise-grade IoT air quality monitoring system designed for r
   - [2. Device Provisioning](#2-device-provisioning)
   - [3. Frontend Dashboard](#3-frontend-dashboard)
   - [4. ESP32-S3 Firmware](#4-esp32-s3-firmware)
+- [Alerts & Notifications](#alerts--notifications)
 - [Configuration & Runtime Serial CLI](#configuration--runtime-serial-cli)
 - [Testing & Verification](#testing--verification)
 - [Troubleshooting](#troubleshooting)
@@ -73,7 +74,7 @@ flowchart LR
 ├── backend/               # Spring Boot 3.5.7 + Java 21 application
 │   ├── deploy/            # Deployment configurations & Mosquitto specs
 │   ├── provision/         # Database init and simulator provisioning SQL scripts
-│   ├── src/               # Feature packages (auth, ingestion, monitoring, threshold, operations, common)
+│   ├── src/               # Feature packages (alert, auth, ingestion, monitoring, threshold, operations, common)
 │   ├── pom.xml            # Maven build & Spotless configuration
 │   └── Dockerfile         # Multi-stage container build
 ├── contracts/             # Shared contracts & API specifications
@@ -253,6 +254,32 @@ Open **`http://localhost:5173`** in your browser.
    ```bash
    pio device monitor -b 115200
    ```
+
+---
+
+## Alerts & Notifications
+
+The backend turns threshold violations into durable **alert episodes** (one per device and parameter at a time):
+
+| Newest reading | No open episode | Open WARNING | Open ALERT |
+| :--- | :--- | :--- | :--- |
+| At or beyond the alert bound | Open as ALERT | Escalate to ALERT (notify) | Hold, track peak |
+| At or beyond the warning bound | Open as WARNING (notify) | Hold | Hold (never de-escalates) |
+| Between recovery and warning bounds | Nothing | **Hold** (hysteresis) | **Hold** |
+| Strictly inside the recovery band | Nothing | Resolve `RECOVERED` | Resolve `RECOVERED` |
+| Missing, not VALID, or other calibration | Nothing | Hold | Hold |
+
+Disabling a rule resolves its open episode as `RULE_DISABLED`. The dashboard shows open episodes as a banner on Overview and a count in the sidebar; the **Alerts** page lists the full history (`GET /api/devices/{id}/alerts`).
+
+To receive a Telegram message when an episode opens or escalates, create a bot with @BotFather, send it a message from the target chat, and set these before starting the backend (for example in a root `.env` used by `docker compose`):
+
+```env
+TELEGRAM_BOT_TOKEN=123456:your-bot-token
+TELEGRAM_CHAT_ID=your-chat-id
+ALERT_TIME_ZONE=Asia/Ho_Chi_Minh
+```
+
+Leave them empty for dashboard-only alerts. See [backend/README.md](backend/README.md) for delivery, retry and simulator details.
 
 ---
 

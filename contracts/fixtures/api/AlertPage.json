@@ -1,0 +1,47 @@
+{
+  "items": [
+    {
+      "id": "6f1c2a9e-4b7d-4c3a-9e21-8d5f0b7a1c34",
+      "deviceId": "AIRSENSE-001",
+      "location": "D9-405",
+      "thresholdId": "co2-rule-001",
+      "thresholdRevision": 1,
+      "parameter": "co2Ppm",
+      "unit": "ppm",
+      "level": "ALERT",
+      "status": "ACTIVE",
+      "resolution": null,
+      "recommendation": "CO2 is elevated; open windows or increase room ventilation.",
+      "openedAt": "2026-11-06T07:00:00Z",
+      "openedValue": 1120,
+      "peakValue": 1640,
+      "lastValue": 1510,
+      "lastMeasuredAt": "2026-11-06T07:02:00Z",
+      "escalatedAt": "2026-11-06T07:01:00Z",
+      "resolvedAt": null,
+      "notifiedAt": "2026-11-06T07:01:03Z"
+    },
+    {
+      "id": "0b9e4d21-7a3f-4e8c-b5d6-2c1f9a8e7d60",
+      "deviceId": "AIRSENSE-001",
+      "location": "D9-405",
+      "thresholdId": "humidity-rule-001",
+      "thresholdRevision": 1,
+      "parameter": "humidityPct",
+      "unit": "%RH",
+      "level": "WARNING",
+      "status": "RESOLVED",
+      "resolution": "RECOVERED",
+      "recommendation": "Check room conditions and adjust ventilation or comfort settings.",
+      "openedAt": "2026-11-06T06:00:00Z",
+      "openedValue": 71.2,
+      "peakValue": 74.8,
+      "lastValue": 64.1,
+      "lastMeasuredAt": "2026-11-06T06:20:00Z",
+      "escalatedAt": null,
+      "resolvedAt": "2026-11-06T06:20:00Z",
+      "notifiedAt": null
+    }
+  ],
+  "nextCursor": null
+}

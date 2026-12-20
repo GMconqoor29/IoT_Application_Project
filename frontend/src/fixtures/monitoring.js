@@ -2,6 +2,7 @@ import latest from '../../../contracts/fixtures/api/Latest.json';
 import history from '../../../contracts/fixtures/api/MeasurementPage.json';
 import statistics from '../../../contracts/fixtures/api/Statistics.json';
 import threshold from '../../../contracts/fixtures/api/Threshold.json';
+import alertPage from '../../../contracts/fixtures/api/AlertPage.json';
 import warmup from '../../../contracts/fixtures/valid/telemetry-warming-up.json';
 import uncalibrated from '../../../contracts/fixtures/valid/telemetry-uncalibrated.json';
 import fault from '../../../contracts/fixtures/valid/telemetry-sensor-fault.json';
@@ -81,4 +82,27 @@ export function fixtureHistory(from, to) {
     };
   }
   return { items, stats };
+}
+// The open CO2 episode exists only in the Warning and Alert scenarios; history is shared.
+export function fixtureAlerts(scenario, status = 'ALL') {
+  const [active, resolved] = structuredClone(alertPage.items);
+  const items = [resolved];
+  if (scenario === 'Alert') {
+    items.unshift(active);
+  }
+  if (scenario === 'Warning') {
+    items.unshift({
+      ...active,
+      level: 'WARNING',
+      peakValue: 1120,
+      lastValue: 1120,
+      lastMeasuredAt: active.openedAt,
+      escalatedAt: null,
+      notifiedAt: active.openedAt,
+    });
+  }
+  return {
+    items: items.filter((a) => status === 'ALL' || a.status === status),
+    nextCursor: null,
+  };
 }

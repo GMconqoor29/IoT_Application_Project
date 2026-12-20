@@ -49,6 +49,9 @@ services:
       MQTT_ENABLED: "true"
       APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:5173}
       SECURE_COOKIE: "false"
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      ALERT_TIME_ZONE: ${ALERT_TIME_ZONE:-Asia/Ho_Chi_Minh}
     ports:
       - "8080:8080"
     restart: unless-stopped
