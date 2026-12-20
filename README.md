@@ -18,6 +18,7 @@ An end-to-end, enterprise-grade IoT air quality monitoring system designed for r
   - [2. Device Provisioning](#2-device-provisioning)
   - [3. Frontend Dashboard](#3-frontend-dashboard)
   - [4. ESP32-S3 Firmware](#4-esp32-s3-firmware)
+- [Alerts & Notifications](#alerts--notifications)
 - [Configuration & Runtime Serial CLI](#configuration--runtime-serial-cli)
 - [Testing & Verification](#testing--verification)
 - [Troubleshooting](#troubleshooting)
@@ -47,7 +48,7 @@ flowchart LR
     end
 
     subgraph Infrastructure ["Docker Services"]
-        MQTT["Mosquitto Broker<br>:8883 mTLS"]
+        MQTT["Mosquitto Broker<br>:1883 TCP / :9001 WS (or :8883 mTLS)"]
         MQTT -->|airsense/+/telemetry| BE["Spring Boot Backend<br>:8080"]
         BE -->|Flyway Migrations| PG[("PostgreSQL 17<br>:5432")]
         BE -.->|airsense/+/receipts| MQTT
@@ -63,7 +64,7 @@ flowchart LR
 - **Contracts (`/contracts`)**: Single source of truth containing JSON Schema specifications for MQTT payloads and OpenAPI 3.1 definitions for the REST API.
 - **Backend (`/backend`)**: Java 21 / Spring Boot 3.5.7 service consuming MQTT messages, enforcing contract semantics, managing PostgreSQL persistence, and exposing REST endpoints for analytics and configuration.
 - **Frontend (`/frontend`)**: React 18, Vite, and Recharts single-page application for real-time monitoring and administrative configuration.
-- **Mosquitto (`/mosquitto`)**: Eclipse Mosquitto 2.x message broker configured for mutual TLS and topic ACLs on port 8883.
+- **Mosquitto (`/mosquitto`)**: Eclipse Mosquitto 2.x message broker supporting both local TCP/WebSockets (1883/9001) and opt-in mutual TLS with topic ACLs on port 8883 (`docker-compose.mtls.yml`).
 
 ---
 
@@ -73,7 +74,7 @@ flowchart LR
 ├── backend/               # Spring Boot 3.5.7 + Java 21 application
 │   ├── deploy/            # Deployment configurations & Mosquitto specs
 │   ├── provision/         # Database init and simulator provisioning SQL scripts
-│   ├── src/               # Feature packages (auth, ingestion, monitoring, threshold, operations, common)
+│   ├── src/               # Feature packages (alert, auth, ingestion, monitoring, threshold, operations, common)
 │   ├── pom.xml            # Maven build & Spotless configuration
 │   └── Dockerfile         # Multi-stage container build
 ├── contracts/             # Shared contracts & API specifications
@@ -85,8 +86,8 @@ flowchart LR
 ├── docs/                  # Project documentation & topic references
 ├── firmware/              # ESP32-S3 PlatformIO firmware
 │   ├── include/           # Domain headers
-│   │   ├── config/        # pins.h, device_constants.h, mqtt_identity.h, secrets.example.h, secrets.h
-│   │   ├── connectivity/  # Wi-Fi (WiFiMulti) + MQTT (mTLS 8883)
+│   │   ├── config/        # pins.h, device_constants.h, mqtt_ca.h, mqtt_identity.h (mTLS, ignored), secrets.example.h, secrets.h
+│   │   ├── connectivity/  # Wi-Fi (WiFiMulti) + MQTT (Plain TCP 1883 / TLS 8883 / opt-in mTLS)
 │   │   ├── sensors/       # EnvironmentSensor facade, SCD40 I2C driver, sensor_types.h
 │   │   ├── system/        # DeviceConfig (NVS), dual Logger, SerialCommands CLI
 │   │   ├── telemetry/     # Contract-compliant JSON TelemetryBuilder
@@ -202,18 +203,45 @@ chmod +x start-web.sh
 If you prefer to run each component independently:
 
 ### 1. Infrastructure & Backend (Docker Compose)
-From the repository root:
+From the repository root, choose **local Mosquitto** (default), **EMQX Cloud (TLS)**, or **local Mosquitto mTLS**.
+
+#### Option A: Local Mosquitto Broker (Default)
 ```bash
-# First run only, replace with the LAN IPv4 address of the broker
-python mosquitto/provision.py 192.168.1.94
 docker compose up -d --build
 ```
+
+#### Option B: EMQX Cloud Broker (TLS)
+Create a `.env` file in the repository root (already ignored by `.gitignore`):
+```env
+MQTT_URI=ssl://<your-emqx-host>:8883
+MQTT_USERNAME=<your-emqx-username>
+MQTT_PASSWORD=<your-emqx-password>
+```
+> Use the `ssl://` prefix for Eclipse Paho TLS connections (not `mqtts://` or `ssl:`). Ensure the backend account can **Subscribe** to `airsense/+/telemetry`, `airsense/+/state`, `airsense/+/metadata` and **Publish** to `airsense/+/receipts`.
+
+Then start (or recreate) the stack so the backend picks up the `.env` variables:
+```bash
+docker compose up -d --build
+# Or if containers are already running:
+docker compose up -d --force-recreate backend
+```
+
+#### Option C: Local Mosquitto Broker with Mutual TLS (mTLS)
+```bash
+# First run only, replace with the LAN IPv4 address of the broker
+python3 mosquitto/provision.py 192.168.1.94
+docker compose -f docker-compose.yml -f docker-compose.mtls.yml up -d --build
+```
+See [mosquitto/README.md](mosquitto/README.md) for Linux file permissions, certificate renewal, and security notes.
+
 Verify all 3 containers are healthy:
 ```bash
 docker compose ps
+curl -s http://127.0.0.1:8080/actuator/health
 ```
 Services exposed:
-- **Mosquitto MQTT**: `localhost:8883` (mTLS)
+- **Mosquitto MQTT (default mode)**: `localhost:1883` (TCP), `localhost:9001` (WebSockets)
+- **Mosquitto MQTT (mTLS mode)**: `localhost:8883` (mTLS)
 - **PostgreSQL 17**: `localhost:5432` (User/DB: `airsense`, Pass: `airsense_local_pass`)
 - **Backend API**: `localhost:8080`
 
@@ -244,17 +272,46 @@ Open **`http://localhost:5173`** in your browser.
    ```cpp
    #define DEFAULT_WIFI_SSID   "Your_WiFi_SSID"
    #define DEFAULT_WIFI_PASS   "Your_WiFi_Password"
-   #define DEFAULT_MQTT_HOST   MQTT_BROKER_HOST
-   #define DEFAULT_MQTT_PORT   8883
+   #define DEFAULT_MQTT_HOST   "192.168.1.94" // Or EMQX Cloud host; mTLS uses MQTT_BROKER_HOST
+   #define DEFAULT_MQTT_PORT   1883           // Use 8883 for TLS / mTLS
    ```
 3. Build and upload firmware to the ESP32-S3:
    ```bash
+   # Default (plain TCP 1883 or EMQX Cloud TLS 8883 with user/pass)
    pio run -t upload
+   # Optional mutual TLS build (requires firmware/include/config/mqtt_identity.h)
+   pio run -e esp32-s3-mtls -t upload
    ```
 4. Open the Serial Monitor to observe boot logs:
    ```bash
    pio device monitor -b 115200
    ```
+
+---
+
+## Alerts & Notifications
+
+The backend turns threshold violations into durable **alert episodes** (one per device and parameter at a time):
+
+| Newest reading | No open episode | Open WARNING | Open ALERT |
+| :--- | :--- | :--- | :--- |
+| At or beyond the alert bound | Open as ALERT | Escalate to ALERT (notify) | Hold, track peak |
+| At or beyond the warning bound | Open as WARNING (notify) | Hold | Hold (never de-escalates) |
+| Between recovery and warning bounds | Nothing | **Hold** (hysteresis) | **Hold** |
+| Strictly inside the recovery band | Nothing | Resolve `RECOVERED` | Resolve `RECOVERED` |
+| Missing, not VALID, or other calibration | Nothing | Hold | Hold |
+
+Disabling a rule resolves its open episode as `RULE_DISABLED`. The dashboard shows open episodes as a banner on Overview and a count in the sidebar; the **Alerts** page lists the full history (`GET /api/devices/{id}/alerts`).
+
+To receive a Telegram message when an episode opens or escalates, create a bot with @BotFather, send it a message from the target chat, and set these before starting the backend (for example in a root `.env` used by `docker compose`):
+
+```env
+TELEGRAM_BOT_TOKEN=123456:your-bot-token
+TELEGRAM_CHAT_ID=your-chat-id
+ALERT_TIME_ZONE=Asia/Ho_Chi_Minh
+```
+
+Leave them empty for dashboard-only alerts. See [backend/README.md](backend/README.md) for delivery, retry and simulator details.
 
 ---
 
@@ -266,7 +323,7 @@ The firmware supports real-time configuration directly through the Serial Monito
 | :--- | :--- | :--- |
 | `status` | `status` | Display current device ID, Wi-Fi IP, and MQTT connection state |
 | `wifi` | `wifi <SSID> <PASSWORD>` | Update Wi-Fi credentials and persist to Flash NVS |
-| `mqtt` | `mqtt <HOST> [PORT]` | Update MQTT broker details and reconnect immediately |
+| `mqtt` | `mqtt <HOST> [PORT] [USER] [PASS]` | Update MQTT broker details and reconnect immediately (`mqtt <HOST> [PORT]` in `esp32-s3-mtls` builds) |
 | `reset` | `reset` | Clear NVS settings and restore defaults from `include/config/secrets.h` |
 | `help` | `help` or `?` | Print available command syntax |
 
@@ -328,6 +385,25 @@ Compile and run the host C++ unit tests for all firmware modules (`Logger`, `Scd
 - Check backend logs:
   ```bash
   docker logs iot-backend --tail 50
+  ```
+
+### 4. Port `5432` Already in Use (`iot-postgres`)
+If a system PostgreSQL service is already bound to `5432`:
+```bash
+sudo systemctl stop postgresql
+```
+Or remap the host port in `docker-compose.yml` (for example `"5433:5432"`); the backend still connects internally to `database:5432`.
+
+### 5. Backend Health is `DOWN` or Dashboard Shows No New Data
+- Confirm the backend and ESP32 use the **same** MQTT broker (both local Mosquitto, or both EMQX Cloud).
+- Check the effective URI inside the container (must include `//`, e.g. `ssl://<host>:8883`):
+  ```bash
+  docker exec iot-backend printenv MQTT_URI
+  curl -s http://127.0.0.1:8080/actuator/health
+  ```
+- Inspect ingested vs. rejected rows in PostgreSQL:
+  ```bash
+  docker compose exec -T database psql -U airsense -d airsense -c "SELECT count(*), max(measured_at) FROM measurements;" -c "SELECT code, detail, count(*) FROM ingestion_rejections GROUP BY code, detail;"
   ```
 
 ---

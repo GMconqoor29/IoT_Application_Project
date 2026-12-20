@@ -4,9 +4,7 @@ import ErrorBox from '../../shared/components/ErrorBox.jsx';
 import { request } from '../../shared/api/client.js';
 import { fixtureThresholds } from '../../fixtures/monitoring.js';
 import RuleEditor from './RuleEditor.jsx';
-export function canEditThresholds(session, demo) {
-  return !demo && session?.role === 'ADMIN';
-}
+import { canEditThresholds } from './model.js';
 
 export default function Settings({ deviceId, demo, session, setSession }) {
   const [rules, setRules] = useState([]),
@@ -46,7 +44,9 @@ export default function Settings({ deviceId, demo, session, setSession }) {
         method: 'POST',
         body: { ...credentials, otp: credentials.otp || undefined },
       });
-      if (!['ADMIN', 'VIEWER'].includes(result.role)) throw new Error('Unknown account role.');
+      if (!['ADMIN', 'VIEWER'].includes(result.role)) {
+        throw new Error('Unknown account role.');
+      }
       setSession(result);
       setCredentials({ username: '', password: '', otp: '' });
     } catch (e) {

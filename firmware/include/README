@@ -2,13 +2,14 @@
 
 Headers are organized by domain and aggregated where appropriate:
 
-- `config.h`: Umbrella header including `config/pins.h`, `config/device_constants.h`, `config/mqtt_identity.h`, and the git-ignored `config/secrets.h`.
+- `config.h`: Umbrella header including `config/pins.h`, `config/device_constants.h`, `config/mqtt_ca.h` (or git-ignored `config/mqtt_identity.h` when built with `-DAIRSENSE_MQTT_MTLS`), and the git-ignored `config/secrets.h`.
 - `config/`:
   - `pins.h`: Hardware GPIO and I2C pin definitions (`DHT_PIN`, `I2C_SDA_PIN`, `I2C_SCL_PIN`, `SCD40_ADDR`).
   - `device_constants.h`: `DEVICE_ID`, `DEFAULT_BOOT_ID`, `REPORT_INTERVAL_SEC`, and `WIFI_TX_POWER`.
-  - `mqtt_identity.h`: Root CA certificate (`MQTT_ROOT_CA`) for TLS MQTT connections.
+  - `mqtt_ca.h`: Root CA certificate (`MQTT_ROOT_CA`) for TLS MQTT connections (default/EMQX Cloud builds).
+  - `mqtt_identity.h`: Local git-ignored mTLS CA and client cert/key (`esp32-s3-mtls` builds).
   - `secrets.example.h`: Template for `secrets.h` (default/backup Wi-Fi credentials and MQTT broker settings).
-- `connectivity/connectivity.h`: Wi-Fi (`WiFiMulti`) and MQTT connection manager using mTLS on port 8883.
+- `connectivity/connectivity.h`: Wi-Fi (`WiFiMulti`) and MQTT connection manager supporting plain TCP (`1883`), TLS (`8883`/`8884`), and opt-in mTLS (`-DAIRSENSE_MQTT_MTLS`).
 - `sensors/`:
   - `environment_sensor.h`: High-level facade coordinating DHT22 and SCD40 acquisition with automatic temperature/humidity fallback.
   - `scd40.h`: I2C driver for the Sensirion SCD40 CO2/temperature/humidity sensor.

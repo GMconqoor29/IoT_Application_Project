@@ -6,6 +6,11 @@ spring:
   jackson:
     deserialization:
       fail-on-trailing-tokens: true
+  task:
+    scheduling:
+      pool:
+        # MQTT reconnects, cleanup and alert delivery must not wait on each other.
+        size: 3
 server:
   port: ${PORT:8080}
   error:
@@ -13,10 +18,20 @@ server:
 airsense:
   mqtt:
     uri: ${MQTT_URI:ssl://localhost:8883}
-    tls-dir: ${MQTT_TLS_DIR:../.mqtt-pki/backend}
+    username: ${MQTT_USERNAME:backend}
+    password: ${MQTT_PASSWORD:}
+    tls-dir: ${MQTT_TLS_DIR:}
     enabled: ${MQTT_ENABLED:true}
   origin: ${APP_ORIGIN:https://localhost}
   secure-cookie: ${SECURE_COOKIE:true}
+  alerts:
+    time-zone: ${ALERT_TIME_ZONE:Asia/Ho_Chi_Minh}
+    dispatch-interval-ms: ${ALERT_DISPATCH_INTERVAL_MS:3000}
+    telegram:
+      # Leave either value empty to keep alerts in the dashboard only.
+      bot-token: ${TELEGRAM_BOT_TOKEN:}
+      chat-id: ${TELEGRAM_CHAT_ID:}
+      api-base: ${TELEGRAM_API_BASE:https://api.telegram.org}
 management:
   endpoints:
     web:

@@ -10,12 +10,13 @@ firmware/
 │   ├── config.h                        # Umbrella configuration header
 │   ├── config/
 │   │   ├── device_constants.h          # DEVICE_ID, DEFAULT_BOOT_ID, REPORT_INTERVAL_SEC, WIFI_TX_POWER
-│   │   ├── mqtt_identity.h                   # Root CA certificate for TLS MQTT brokers (port 8883/8884)
+│   │   ├── mqtt_ca.h                   # Root CA certificate for TLS MQTT brokers (EMQX Cloud / port 8883/8884)
+│   │   ├── mqtt_identity.h             # Local git-ignored mTLS CA + client cert/key (esp32-s3-mtls env)
 │   │   ├── pins.h                      # GPIO & I2C pin assignments (DHT22 GPIO 4, SCD40 SDA 8 / SCL 9)
 │   │   ├── secrets.example.h           # Tracked template for Wi-Fi and MQTT credentials
 │   │   └── secrets.h                   # Local git-ignored Wi-Fi and MQTT credentials
 │   ├── connectivity/
-│   │   └── connectivity.h              # WiFiMulti failover + mTLS (8883) MQTT client
+│   │   └── connectivity.h              # WiFiMulti failover + Plain TCP (1883) / TLS (8883) / opt-in mTLS (esp32-s3-mtls)
 │   ├── sensors/
 │   │   ├── environment_sensor.h        # Unified DHT22 + SCD40 sensor acquisition & automatic fallback
 │   │   ├── scd40.h                     # Sensirion SCD40 I2C driver with CRC-8 verification
@@ -51,12 +52,13 @@ firmware/
   - If DHT22 fails or is disconnected, automatically falls back to SCD40 temperature and humidity (`EnvironmentSource::SCD40`).
 - **Dual Plain-TCP & TLS MQTT Connectivity (`Connectivity`)**:
   - Uses `WiFiMulti` to scan primary and backup Wi-Fi networks with reduced TX power (`WIFI_POWER_8_5dBm`) to prevent USB brownout resets.
-  - Uses WiFiClientSecure with server verification, NTP and a unique client certificate.
+  - Default build (`esp32-s3-devkitm-1`): selects `WiFiClient` (plain TCP) for port `1883` and `WiFiClientSecure` (with `MQTT_ROOT_CA`, NTP validation, and optional username/password) for TLS brokers (`8883` / `8884`).
+  - Opt-in mTLS build (`esp32-s3-mtls`, `-D AIRSENSE_MQTT_MTLS`): enforces `WiFiClientSecure` with server verification, NTP, and a unique device client certificate from `mqtt_identity.h`.
 - **NVS Persistence & Runtime Serial CLI (`DeviceConfig` & `SerialCommands`)**:
   - Loads saved Wi-Fi and MQTT settings from ESP32 Flash NVS (`namespace "airsense"`) on boot via `DeviceConfig::load()`.
   - Supports live reconfiguration over USB (`Serial`) or UART (`Serial0`) at `115200` baud without reflashing:
     - `wifi <SSID> <PASSWORD>`
-    - `mqtt <HOST> [PORT]`
+    - `mqtt <HOST> [PORT] [USER] [PASS]` (or `mqtt <HOST> [PORT]` in `esp32-s3-mtls` builds)
     - `status` / `help` / `?`
     - `reset`
 - **Contract-Compliant Telemetry (`TelemetryBuilder`)**:
@@ -70,7 +72,10 @@ firmware/
    ```
 2. Build and upload to ESP32-S3 via PlatformIO:
    ```bash
+   # Default build (TCP 1883 or EMQX Cloud TLS 8883)
    pio run -t upload
+   # Opt-in mutual TLS build (requires mqtt_identity.h)
+   pio run -e esp32-s3-mtls -t upload
    pio device monitor -b 115200
    ```
 

@@ -86,11 +86,18 @@ for (const [schema, patch] of [
 }
 
 const api = readJson('openapi.json');
-check('current-alert scope excludes historical endpoint and models', () => {
-  assert.equal(api.info.version, '1.1.0');
+check('alert history is a public, paginated, per-device endpoint', () => {
+  assert.equal(api.info.version, '1.2.0');
   assert.equal(api.paths['/api/alerts'], undefined);
-  assert.equal(api.components.schemas.Alert, undefined);
-  assert.equal(api.components.schemas.AlertPage, undefined);
+  const operation = api.paths['/api/devices/{id}/alerts'].get;
+  assert.deepEqual(operation.security, []);
+  assert.equal(operation.responses['200'].content['application/json'].schema.$ref,
+    '#/components/schemas/AlertPage');
+  assert.deepEqual(api.components.schemas.Alert.properties.level.enum, ['WARNING', 'ALERT']);
+  // Outbox bookkeeping is backend-internal and must not leak into the API.
+  for (const field of ['notifyPending', 'notifyAttempts', 'notifyError']) {
+    assert.equal(api.components.schemas.Alert.properties[field], undefined);
+  }
 });
 check('notification suppression belongs to backend configuration', () => {
   for (const name of ['Threshold', 'ThresholdUpdate']) {
@@ -129,6 +136,18 @@ for (const name of Object.keys(api.components.schemas)) {
     }
   });
 }
+check('alert status, resolution and escalation stay consistent', () => {
+  const validate = ajv.getSchema(`${apiId}#/$defs/Alert`) ?? ajv.compile({ $ref: `${apiId}#/$defs/Alert` });
+  const [active, resolved] = readJson('fixtures/api/AlertPage.json').items;
+  assert.equal(validate(active), true, ajv.errorsText(validate.errors));
+  assert.equal(validate(resolved), true, ajv.errorsText(validate.errors));
+  assert.equal(validate({ ...active, resolution: 'RECOVERED' }), false);
+  assert.equal(validate({ ...active, resolvedAt: '2026-11-06T07:05:00Z' }), false);
+  assert.equal(validate({ ...resolved, resolution: null }), false);
+  assert.equal(validate({ ...resolved, resolvedAt: null }), false);
+  assert.equal(validate({ ...resolved, escalatedAt: '2026-11-06T06:10:00Z' }), false);
+  assert.equal(validate({ ...active, notifyPending: true }), false);
+});
 for (const [apiName, file] of [['Telemetry', 'telemetry'], ['Metadata', 'metadata'], ['DeviceState', 'state']]) {
   check(`API shares ${file} schema`, () => {
     const original = readJson(`schemas/${file}.schema.json`);

@@ -7,6 +7,9 @@ import { useMonitoring } from '../features/monitoring/useMonitoring.js';
 import Overview from '../features/monitoring/Overview.jsx';
 import History from '../features/history/History.jsx';
 import Settings from '../features/settings/Settings.jsx';
+import Alerts from '../features/alerts/Alerts.jsx';
+import AlertBanner from '../features/alerts/AlertBanner.jsx';
+import { useActiveAlerts } from '../features/alerts/useActiveAlerts.js';
 export default function App() {
   const [view, setView] = useState('Overview');
   const [zone, setZone] = useState(localZone);
@@ -31,6 +34,7 @@ export default function App() {
     telemetry,
     visibleChannels,
   } = useMonitoring();
+  const { active: activeAlerts } = useActiveAlerts(deviceId, demo, scenario);
   function changeMode(value) {
     setMode(value);
   }
@@ -50,6 +54,7 @@ export default function App() {
           {[
             ['Overview', '◫'],
             ['History', '⌁'],
+            ['Alerts', '△'],
             ['Settings', '⚙'],
           ].map(([name, icon]) => (
             <button
@@ -61,6 +66,11 @@ export default function App() {
               <span>{icon}</span>
               {name}
               {name === 'Overview' && <b>01</b>}
+              {name === 'Alerts' && activeAlerts.length > 0 && (
+                <b className="alert-count" aria-label={`${activeAlerts.length} active`}>
+                  {activeAlerts.length}
+                </b>
+              )}
             </button>
           ))}
         </nav>
@@ -98,14 +108,18 @@ export default function App() {
                   ? 'Room to breathe.'
                   : view === 'History'
                     ? 'Every reading tells a story.'
-                    : 'Make it work for your space.'}
+                    : view === 'Alerts'
+                      ? 'Know when your space needs you.'
+                      : 'Make it work for your space.'}
               </h1>
               <p>
                 {view === 'Overview'
                   ? 'A clear view of your indoor environment and what needs attention.'
                   : view === 'History'
                     ? 'Explore sensor measurements over time, with the context that matters.'
-                    : 'Review monitoring rules and manage your current thresholds.'}
+                    : view === 'Alerts'
+                      ? 'Every time a reading crossed its bounds, how far it went and when it recovered.'
+                      : 'Review monitoring rules and manage your current thresholds.'}
               </p>
             </div>
             <div className="location-pill">
@@ -212,6 +226,9 @@ export default function App() {
                 </div>
               </section>
               {view === 'Overview' && (
+                <AlertBanner active={activeAlerts} zone={zone} onOpen={() => setView('Alerts')} />
+              )}
+              {view === 'Overview' && (
                 <Overview
                   visibleChannels={visibleChannels}
                   telemetry={telemetry}
@@ -230,6 +247,15 @@ export default function App() {
                   preview={view === 'Overview'}
                   interval={device.reportIntervalSec}
                   onOpen={() => setView('History')}
+                />
+              )}
+              {view === 'Alerts' && (
+                <Alerts
+                  key={`${mode}:${deviceId}`}
+                  deviceId={deviceId}
+                  demo={demo}
+                  scenario={scenario}
+                  zone={zone}
                 />
               )}
               {view === 'Settings' && (

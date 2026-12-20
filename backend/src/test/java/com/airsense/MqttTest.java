@@ -48,12 +48,32 @@ class MqttTest {
   private String http;
   private long sequence = System.currentTimeMillis();
 
+  private static String pythonCommand() {
+    for (String candidate : java.util.List.of("python3", "python")) {
+      try {
+        if (new ProcessBuilder(candidate, "--version").start().waitFor() == 0) {
+          return candidate;
+        }
+      } catch (java.io.IOException e) {
+        // Try the next interpreter name.
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        break;
+      }
+    }
+    return "python";
+  }
+
   @BeforeAll
   void startServices() throws Exception {
     assertEquals(
         0,
         new ProcessBuilder(
-                "python", "../mosquitto/provision.py", "127.0.0.1", "--test-dir", pki.toString())
+                pythonCommand(),
+                "../mosquitto/provision.py",
+                "127.0.0.1",
+                "--test-dir",
+                pki.toString())
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.DISCARD)
             .start()
@@ -71,7 +91,8 @@ class MqttTest {
     var conf = pki.resolve("mosquitto.conf");
     java.nio.file.Files.writeString(
         conf,
-        java.nio.file.Files.readString(java.nio.file.Path.of("../mosquitto/config/mosquitto.conf"))
+        java.nio.file.Files.readString(
+                java.nio.file.Path.of("../mosquitto/config/mosquitto-mtls.conf"))
             + "\nlog_type all\n");
     broker =
         new GenericContainer<>("eclipse-mosquitto:2.0.22")

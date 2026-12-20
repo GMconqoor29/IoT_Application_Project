@@ -37,15 +37,21 @@ const char *mqttStateDescription(int state) {
 }
 }  // namespace
 
+#ifdef AIRSENSE_MQTT_MTLS
 Connectivity::Connectivity(DeviceConfig &cfg) : config(cfg), mqttClient(secureClient) {}
+#else
+Connectivity::Connectivity(DeviceConfig &cfg) : config(cfg), mqttClient(plainClient) {}
+#endif
 
 void Connectivity::begin() {
   registerAccessPoints();
   connectWiFi();
 
   secureClient.setCACert(MQTT_ROOT_CA);
+#ifdef AIRSENSE_MQTT_MTLS
   secureClient.setCertificate(MQTT_CLIENT_CERT);
   secureClient.setPrivateKey(MQTT_CLIENT_KEY);
+#endif
 
   mqttClient.setBufferSize(MQTT_BUFFER_SIZE);
   ensureMqttConnected();
@@ -151,6 +157,7 @@ void Connectivity::ensureMqttConnected() {
   if (lastMqttAttempt != 0 && millis() - lastMqttAttempt < MQTT_RETRY_INTERVAL_MS) {
     return;
   }
+#ifdef AIRSENSE_MQTT_MTLS
   if (!timeSynced) {
     logPrintf("[MQTT] NTP chua dong bo. Thu dong bo lai...\n");
 
@@ -160,6 +167,24 @@ void Connectivity::ensureMqttConnected() {
       return;
     }
   }
+  mqttClient.setClient(secureClient);
+#else
+  const bool useTls = (config.mqttPort == 8883 || config.mqttPort == 8884);
+  if (useTls) {
+    if (!timeSynced) {
+      logPrintf("[MQTT] NTP chua dong bo. Thu dong bo lai...\n");
+
+      if (!synchronizeTime()) {
+        lastMqttAttempt = millis();
+        logPrintf("[MQTT] Bo qua ket noi TLS do chua co thoi gian hop le.\n");
+        return;
+      }
+    }
+    mqttClient.setClient(secureClient);
+  } else {
+    mqttClient.setClient(plainClient);
+  }
+#endif
   lastMqttAttempt = millis();
 
   mqttClient.setServer(config.mqttHost.c_str(), config.mqttPort);
@@ -167,7 +192,13 @@ void Connectivity::ensureMqttConnected() {
             config.mqttHost.c_str(), static_cast<unsigned>(config.mqttPort));
 
   const String clientId = String("AirSense-") + DEVICE_ID;
+#ifdef AIRSENSE_MQTT_MTLS
   const bool connected = mqttClient.connect(clientId.c_str());
+#else
+  const bool connected = config.mqttUser.length() > 0
+      ? mqttClient.connect(clientId.c_str(), config.mqttUser.c_str(), config.mqttPass.c_str())
+      : mqttClient.connect(clientId.c_str());
+#endif
 
   if (connected) {
     logPrintf("THANH CONG!\n");

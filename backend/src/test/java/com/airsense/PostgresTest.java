@@ -2,6 +2,7 @@ package com.airsense;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.airsense.alert.*;
 import com.airsense.auth.*;
 import com.airsense.common.*;
 import com.airsense.ingestion.*;
@@ -28,6 +29,8 @@ class PostgresTest {
   @org.junit.jupiter.api.io.TempDir static java.nio.file.Path totpDir;
   JdbcTemplate db;
   IngestionService ingestion;
+  AlertRepository alertRepository;
+  AlertService alerts;
   MonitoringService measurements;
   MonitoringRepository monitoringRepository;
   AuthController authController;
@@ -64,10 +67,13 @@ class PostgresTest {
     contracts = new ContractValidator();
     var manager = new DataSourceTransactionManager(ds);
     var clock = Clock.systemUTC();
+    alertRepository = new AlertRepository(db);
+    alerts = new AlertService(alertRepository, new ThresholdRepository(db), clock);
     ingestion =
         new IngestionService(
-            new IngestionRepository(db), new TelemetryValidator(contracts), manager);
-    thresholds = new ThresholdService(new ThresholdRepository(db), new ThresholdValidator());
+            new IngestionRepository(db), new TelemetryValidator(contracts), manager, alerts);
+    thresholds =
+        new ThresholdService(new ThresholdRepository(db), new ThresholdValidator(), alerts);
     monitoringRepository = new MonitoringRepository(db);
     measurements =
         new MonitoringService(
@@ -342,5 +348,232 @@ class PostgresTest {
             .status);
     authController.logout(request, response);
     assertEquals(401, assertThrows(ApiException.class, () -> guard.authorize(request)).status);
+  }
+
+  /**
+   * Alerts follow only the newest measurement, and other tests store readings stamped "now", so
+   * each step here is stamped strictly after everything already stored.
+   */
+  ObjectNode newestPayload() throws Exception {
+    var p = payload();
+    var stored =
+        db.queryForObject(
+            "select max(measured_at) from measurements where device_id='AIRSENSE-001'",
+            java.sql.Timestamp.class);
+    var at = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+    if (stored != null && !at.isAfter(stored.toInstant())) {
+      at = stored.toInstant().truncatedTo(java.time.temporal.ChronoUnit.MILLIS).plusMillis(1);
+    }
+    while (at.isAfter(Instant.now())) {
+      Thread.sleep(2);
+    }
+    p.put("measuredAt", at.toString());
+    return p;
+  }
+
+  IngestionModels.Result ingestCo2(Integer ppm) throws Exception {
+    var p = newestPayload();
+    if (ppm == null) {
+      ((ObjectNode) p.path("values")).putNull("co2Ppm");
+      ((ObjectNode) p.path("quality")).put("scd40", "WARMING_UP");
+    } else {
+      ((ObjectNode) p.path("values")).put("co2Ppm", ppm);
+    }
+    var result = ingest(p);
+    assertTrue(result.inserted(), String.valueOf(result.receipt()));
+    return result;
+  }
+
+  AlertModels.Alert newestCo2Alert() {
+    return alerts.page("AIRSENSE-001", null, null, null, 200, null).items().stream()
+        .filter(a -> a.parameter().equals("co2Ppm"))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  @Test
+  void alertEpisodesFollowHysteresisAndNotifyOncePerTransition() throws Exception {
+    // Close any CO2 episode an earlier test opened, and drain its notification without sending.
+    ingestCo2(850);
+    var quiet =
+        new AlertDispatcher(
+            alertRepository, new TelegramNotifier("", "", "x"), Clock.systemUTC(), "UTC");
+    quiet.dispatch();
+
+    var messages = new CopyOnWriteArrayList<String>();
+    var server =
+        com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          messages.add(
+              new String(
+                  exchange.getRequestBody().readAllBytes(),
+                  java.nio.charset.StandardCharsets.UTF_8));
+          exchange.sendResponseHeaders(200, -1);
+          exchange.close();
+        });
+    server.start();
+    try {
+      var dispatcher =
+          new AlertDispatcher(
+              alertRepository,
+              new TelegramNotifier(
+                  "token", "42", "http://127.0.0.1:" + server.getAddress().getPort()),
+              Clock.systemUTC(),
+              "UTC");
+      ingestCo2(1100);
+      var opened = newestCo2Alert();
+      assertEquals("ACTIVE", opened.status());
+      assertEquals("WARNING", opened.level());
+      assertEquals(0, opened.openedValue().compareTo(new java.math.BigDecimal("1100")));
+      dispatcher.dispatch();
+      assertEquals(1, messages.size());
+      assertTrue(messages.get(0).contains("WARNING"), messages.get(0));
+      assertNotNull(newestCo2Alert().notifiedAt());
+
+      // Inside the hysteresis band (900..1000): held open, no new message.
+      ingestCo2(950);
+      var held = newestCo2Alert();
+      assertEquals(opened.id(), held.id());
+      assertEquals("ACTIVE", held.status());
+      assertEquals(0, held.lastValue().compareTo(new java.math.BigDecimal("950")));
+      dispatcher.dispatch();
+      assertEquals(1, messages.size());
+
+      ingestCo2(1600);
+      var escalated = newestCo2Alert();
+      assertEquals(opened.id(), escalated.id());
+      assertEquals("ALERT", escalated.level());
+      assertNotNull(escalated.escalatedAt());
+      dispatcher.dispatch();
+      assertEquals(2, messages.size());
+      assertTrue(messages.get(1).contains("escalated to ALERT"), messages.get(1));
+
+      // Lower but not recovered keeps ALERT; missing data changes nothing.
+      ingestCo2(1200);
+      ingestCo2(null);
+      var still = newestCo2Alert();
+      assertEquals("ALERT", still.level());
+      assertEquals(0, still.peakValue().compareTo(new java.math.BigDecimal("1600")));
+      assertEquals(0, still.lastValue().compareTo(new java.math.BigDecimal("1200")));
+
+      var closing = newestPayload();
+      ((ObjectNode) closing.path("values")).put("co2Ppm", 880);
+      assertTrue(ingest(closing).inserted());
+      var resolved = newestCo2Alert();
+      assertEquals(opened.id(), resolved.id());
+      assertEquals("RESOLVED", resolved.status());
+      assertEquals("RECOVERED", resolved.resolution());
+      assertEquals(0, resolved.lastValue().compareTo(new java.math.BigDecimal("880")));
+      assertNotNull(resolved.resolvedAt());
+      // A replayed record is not re-evaluated and recovery sends no message.
+      assertFalse(ingest(closing).inserted());
+      dispatcher.dispatch();
+      assertEquals(2, messages.size());
+      assertEquals(
+          0,
+          db.queryForObject(
+              "select count(*) from alerts where device_id='AIRSENSE-001' and status='ACTIVE' and parameter='co2Ppm'",
+              Integer.class));
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void alertPagesAreStableAndValidated() throws Exception {
+    ingestCo2(1700);
+    ingestCo2(800);
+    ingestCo2(1700);
+    ingestCo2(800);
+    var first = alerts.page("AIRSENSE-001", "RESOLVED", null, null, 1, null);
+    assertEquals(1, first.items().size());
+    assertNotNull(first.nextCursor());
+    var second = alerts.page("AIRSENSE-001", "RESOLVED", null, null, 1, first.nextCursor());
+    assertEquals(1, second.items().size());
+    assertNotEquals(first.items().get(0).id(), second.items().get(0).id());
+    assertTrue(first.items().get(0).openedAt().compareTo(second.items().get(0).openedAt()) >= 0);
+    contracts.validate("receipt", JsonSupport.MAPPER.valueToTree(ingestCo2(800).receipt()));
+    assertEquals(
+        400,
+        assertThrows(
+                ApiException.class,
+                () -> alerts.page("AIRSENSE-001", "ACTIVE", null, null, 1, first.nextCursor()))
+            .status);
+    assertEquals(
+        400,
+        assertThrows(
+                ApiException.class,
+                () -> alerts.page("AIRSENSE-001", null, null, null, 1, first.nextCursor()))
+            .status);
+    assertEquals(
+        400,
+        assertThrows(
+                ApiException.class, () -> alerts.page("AIRSENSE-001", "OPEN", null, null, 10, null))
+            .status);
+    assertEquals(
+        400,
+        assertThrows(
+                ApiException.class, () -> alerts.page("AIRSENSE-001", null, null, null, 0, null))
+            .status);
+    assertEquals(
+        400,
+        assertThrows(
+                ApiException.class, () -> alerts.page("AIRSENSE-001", null, null, null, 10, "bad"))
+            .status);
+    assertEquals(
+        400,
+        assertThrows(
+                ApiException.class,
+                () -> alerts.page("AIRSENSE-001", null, "2026-11-01T00:00:00Z", null, 10, null))
+            .status);
+    assertEquals(
+        404,
+        assertThrows(ApiException.class, () -> alerts.page("UNKNOWN", null, null, null, 10, null))
+            .status);
+    // The database itself refuses a second open episode for the same parameter.
+    ingestCo2(1700);
+    assertThrows(
+        Exception.class,
+        () ->
+            db.update(
+                "insert into alerts select (md5(random()::text))::uuid,device_id,threshold_id,threshold_revision,parameter,unit,location_snapshot,level,status,resolution,recommendation,opened_at,opened_value,opened_measurement_id,peak_value,last_value,last_measured_at,last_measurement_id from alerts where status='ACTIVE' and parameter='co2Ppm' limit 1"));
+    ingestCo2(800);
+  }
+
+  @Test
+  void disablingRuleImmediatelyResolvesActiveAlertWithoutNewMeasurement() throws Exception {
+    UUID actor = UUID.randomUUID();
+    db.update(
+        "insert into users(id,username,password_hash,role) values(?,?,?,'ADMIN')",
+        actor,
+        "alert-admin-" + actor,
+        new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12)
+            .encode("long-test-password"));
+    ingestCo2(1700);
+    var opened = newestCo2Alert();
+    assertEquals("ACTIVE", opened.status());
+    long revision =
+        db.queryForObject("select revision from thresholds where id='co2-rule-001'", Long.class);
+    var bounds = new ThresholdModels.Bounds(null, new java.math.BigDecimal("1000"));
+    var alertBounds = new ThresholdModels.Bounds(null, new java.math.BigDecimal("1500"));
+    var recovery = new ThresholdModels.Bounds(null, new java.math.BigDecimal("900"));
+    try {
+      var disable =
+          new ThresholdModels.Update(revision, "UPPER", bounds, alertBounds, recovery, false);
+      thresholds.update("co2-rule-001", disable, actor);
+      var resolved = newestCo2Alert();
+      assertEquals(opened.id(), resolved.id());
+      assertEquals("RESOLVED", resolved.status());
+      assertEquals("RULE_DISABLED", resolved.resolution());
+      assertNotNull(resolved.resolvedAt());
+    } finally {
+      long currentRevision =
+          db.queryForObject("select revision from thresholds where id='co2-rule-001'", Long.class);
+      var enable =
+          new ThresholdModels.Update(currentRevision, "UPPER", bounds, alertBounds, recovery, true);
+      thresholds.update("co2-rule-001", enable, actor);
+    }
   }
 }

@@ -3,6 +3,7 @@ package com.airsense.ingestion;
 import static com.airsense.common.JsonSupport.*;
 import static com.airsense.ingestion.IngestionModels.*;
 
+import com.airsense.alert.AlertService;
 import com.airsense.common.ApiException;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.ByteBuffer;
@@ -19,14 +20,18 @@ public class IngestionService {
   private final IngestionRepository repository;
   private final TelemetryValidator validator;
   private final TransactionTemplate tx;
+  private final AlertService alerts;
+  private final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(IngestionService.class);
 
   public IngestionService(
       IngestionRepository repository,
       TelemetryValidator validator,
-      PlatformTransactionManager manager) {
+      PlatformTransactionManager manager,
+      AlertService alerts) {
     this.repository = repository;
     this.validator = validator;
     this.tx = new TransactionTemplate(manager);
+    this.alerts = alerts;
   }
 
   public Result accept(String topic, byte[] bytes, boolean retained, Instant arrival) {
@@ -66,7 +71,23 @@ public class IngestionService {
             arrival.truncatedTo(ChronoUnit.MILLIS),
             retained);
     // No receipt escapes this method until the transaction has successfully committed.
-    return tx.execute(status -> persist(incoming));
+    Result result = tx.execute(status -> persist(incoming));
+    if (result != null && result.inserted()) {
+      evaluateAlerts(device);
+    }
+    return result;
+  }
+
+  /**
+   * Alerts are derived state: evaluating them in their own transaction means an alert failure can
+   * never reject or roll back committed telemetry. The next measurement re-evaluates anyway.
+   */
+  private void evaluateAlerts(String device) {
+    try {
+      alerts.evaluateLatest(device);
+    } catch (RuntimeException e) {
+      log.warn("alert_evaluation_failed device={} type={}", device, e.getClass().getSimpleName());
+    }
   }
 
   private Result persist(Incoming in) {

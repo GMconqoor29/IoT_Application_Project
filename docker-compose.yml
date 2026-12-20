@@ -3,11 +3,10 @@ services:
     image: eclipse-mosquitto:2
     container_name: iot-mosquitto
     ports:
-      - "8883:8883"
+      - "1883:1883"
+      - "9001:9001"
     volumes:
-      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - ./backend/deploy/acl:/mosquitto/config/acl:ro
-      - ./.mqtt-pki/broker:/mosquitto/certs:ro
+      - ./mosquitto/config:/mosquitto/config
       - ./mosquitto/data:/mosquitto/data
       - ./mosquitto/log:/mosquitto/log
     restart: unless-stopped
@@ -36,7 +35,6 @@ services:
       dockerfile: backend/Dockerfile
     container_name: iot-backend
     volumes:
-      - ./.mqtt-pki/backend:/app/mqtt:ro
       - ./backend/secrets/totp:/app/secrets/totp:ro
     depends_on:
       database:
@@ -47,11 +45,17 @@ services:
       DATABASE_URL: jdbc:postgresql://database:5432/airsense
       DATABASE_USER: airsense
       DATABASE_PASSWORD: ${DATABASE_PASSWORD:-airsense_local_pass}
-      MQTT_URI: ssl://mosquitto:8883
-      MQTT_TLS_DIR: /app/mqtt
+      MQTT_URI: ${MQTT_URI:-tcp://mosquitto:1883}
+      MQTT_USERNAME: ${MQTT_USERNAME:-backend}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-airsense_mqtt_pass}
+      MQTT_TLS_DIR: ${MQTT_TLS_DIR:-}
       MQTT_ENABLED: "true"
+      TOTP_DIR: /app/secrets/totp
       APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:5173}
       SECURE_COOKIE: "false"
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      ALERT_TIME_ZONE: ${ALERT_TIME_ZONE:-Asia/Ho_Chi_Minh}
     ports:
       - "8080:8080"
     restart: unless-stopped

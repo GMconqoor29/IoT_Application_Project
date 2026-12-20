@@ -25,6 +25,8 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     ports: ["127.0.0.1:8080:8080"]
+    volumes:
+      - ./backend/secrets/totp:/app/secrets/totp:ro
     environment:
       DATABASE_URL: jdbc:postgresql://database:5432/airsense
       DATABASE_USER: airsense
@@ -32,8 +34,13 @@ services:
       MQTT_URI: tcp://broker:1883
       MQTT_USERNAME: backend
       MQTT_PASSWORD: ${MQTT_PASSWORD:?Set MQTT_PASSWORD}
+      MQTT_TLS_DIR: ${MQTT_TLS_DIR:-}
+      TOTP_DIR: /app/secrets/totp
       APP_ORIGIN: http://localhost:8080
       SECURE_COOKIE: "false"
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      ALERT_TIME_ZONE: ${ALERT_TIME_ZONE:-Asia/Ho_Chi_Minh}
     depends_on:
       database:
         condition: service_healthy

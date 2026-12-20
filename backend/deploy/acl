@@ -1,8 +1,8 @@
 user backend
-topic read airsense/AIRSENSE-001/telemetry
-topic read airsense/AIRSENSE-001/state
-topic read airsense/AIRSENSE-001/metadata
-topic write airsense/AIRSENSE-001/receipts
+topic read airsense/+/telemetry
+topic read airsense/+/state
+topic read airsense/+/metadata
+topic write airsense/+/receipts
 
 user AIRSENSE-001
 topic write airsense/AIRSENSE-001/telemetry

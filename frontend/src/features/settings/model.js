@@ -1,3 +1,7 @@
+export function canEditThresholds(session, demo) {
+  return !demo && session?.role === 'ADMIN';
+}
+
 export function thresholdPayload(draft) {
   const payload = {
     expectedRevision: draft.revision,

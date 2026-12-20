@@ -1,0 +1,20 @@
+# Override for hardened local Mosquitto mutual TLS (port 8883).
+# First run: python3 mosquitto/provision.py <BROKER_LAN_IPV4>
+# Start with: docker compose -f docker-compose.yml -f docker-compose.mtls.yml up -d --build
+services:
+  mosquitto:
+    ports: !override
+      - "8883:8883"
+    volumes: !override
+      - ./mosquitto/config/mosquitto-mtls.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./backend/deploy/acl:/mosquitto/config/acl:ro
+      - ./.mqtt-pki/broker:/mosquitto/certs:ro
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+
+  backend:
+    volumes:
+      - ./.mqtt-pki/backend:/app/mqtt:ro
+    environment:
+      MQTT_URI: ssl://mosquitto:8883
+      MQTT_TLS_DIR: /app/mqtt

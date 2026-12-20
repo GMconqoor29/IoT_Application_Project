@@ -5,34 +5,41 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FIRMWARE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_BIN="/tmp/airsense_firmware_tests"
 
-echo "[1/3] Compiling firmware components and unit tests..."
-g++ -DAIRSENSE_HOST_TEST -std=c++17 -Wall -Wextra -Werror -fsyntax-only -x c++ \
-  -include "$FIRMWARE_DIR/include/config/device_constants.h" \
-  -include "$FIRMWARE_DIR/include/config/pins.h" \
-  -include "$FIRMWARE_DIR/include/config/secrets.example.h" \
-  /dev/null
+run_suite() {
+  local label="$1"
+  shift
+  echo "[1/3] Compiling firmware components and unit tests ($label)..."
+  g++ "$@" -std=c++17 -Wall -Wextra -Werror -fsyntax-only -x c++ \
+    -include "$FIRMWARE_DIR/include/config/device_constants.h" \
+    -include "$FIRMWARE_DIR/include/config/pins.h" \
+    -include "$FIRMWARE_DIR/include/config/secrets.example.h" \
+    /dev/null
 
-g++ -DAIRSENSE_HOST_TEST -std=c++17 -Wall -Wextra -fsyntax-only \
-  -I"$SCRIPT_DIR/mocks" \
-  -I"$FIRMWARE_DIR/include" \
-  "$FIRMWARE_DIR/src/main.cpp"
+  g++ "$@" -std=c++17 -Wall -Wextra -fsyntax-only \
+    -I"$SCRIPT_DIR/mocks" \
+    -I"$FIRMWARE_DIR/include" \
+    "$FIRMWARE_DIR/src/main.cpp"
 
-g++ -DAIRSENSE_HOST_TEST -std=c++17 -Wall -Wextra \
-  -I"$SCRIPT_DIR/mocks" \
-  -I"$FIRMWARE_DIR/include" \
-  "$FIRMWARE_DIR/src/system/logger.cpp" \
-  "$FIRMWARE_DIR/src/system/device_config.cpp" \
-  "$FIRMWARE_DIR/src/system/serial_commands.cpp" \
-  "$FIRMWARE_DIR/src/sensors/scd40.cpp" \
-  "$FIRMWARE_DIR/src/sensors/gp2y1010.cpp" \
-  "$FIRMWARE_DIR/src/sensors/environment_sensor.cpp" \
-  "$FIRMWARE_DIR/src/connectivity/connectivity.cpp" \
-  "$FIRMWARE_DIR/src/telemetry/telemetry_builder.cpp" \
-  "$SCRIPT_DIR/test_firmware.cpp" \
-  -o "$BUILD_BIN"
+  g++ "$@" -std=c++17 -Wall -Wextra \
+    -I"$SCRIPT_DIR/mocks" \
+    -I"$FIRMWARE_DIR/include" \
+    "$FIRMWARE_DIR/src/system/logger.cpp" \
+    "$FIRMWARE_DIR/src/system/device_config.cpp" \
+    "$FIRMWARE_DIR/src/system/serial_commands.cpp" \
+    "$FIRMWARE_DIR/src/sensors/scd40.cpp" \
+    "$FIRMWARE_DIR/src/sensors/gp2y1010.cpp" \
+    "$FIRMWARE_DIR/src/sensors/environment_sensor.cpp" \
+    "$FIRMWARE_DIR/src/connectivity/connectivity.cpp" \
+    "$FIRMWARE_DIR/src/telemetry/telemetry_builder.cpp" \
+    "$SCRIPT_DIR/test_firmware.cpp" \
+    -o "$BUILD_BIN"
 
-echo "[2/3] Running C++ unit tests..."
-"$BUILD_BIN"
+  echo "[2/3] Running C++ unit tests ($label)..."
+  "$BUILD_BIN"
+}
+
+run_suite "default MQTT" -DAIRSENSE_HOST_TEST
+run_suite "mTLS MQTT" -DAIRSENSE_HOST_TEST -DAIRSENSE_MQTT_MTLS
 
 echo "[3/3] Validating TelemetryBuilder JSON output against contracts/schemas/telemetry.schema.json..."
 SYNCED_JSON="$("$BUILD_BIN" --dump-synced-json)"

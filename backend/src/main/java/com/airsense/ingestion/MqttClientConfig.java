@@ -33,14 +33,16 @@ public class MqttClientConfig implements HealthIndicator {
       MqttListener listener,
       java.time.Clock clock,
       @Value("${airsense.mqtt.uri}") String uri,
-      @Value("${airsense.mqtt.tls-dir}") String tlsDir,
+      @Value("${airsense.mqtt.username:backend}") String username,
+      @Value("${airsense.mqtt.password:}") String password,
+      @Value("${airsense.mqtt.tls-dir:}") String tlsDir,
       @Value("${airsense.mqtt.enabled}") boolean enabled)
       throws MqttException {
     this.listener = listener;
     this.clock = clock;
     this.enabled = enabled;
     client = new MqttAsyncClient(uri, "airsense-backend", new MemoryPersistence());
-    options = enabled ? com.airsense.common.MqttTls.options(uri, tlsDir) : new MqttConnectOptions();
+    options = connectOptions(uri, username, password, tlsDir, enabled);
     options.setCleanSession(false);
     options.setAutomaticReconnect(true);
     options.setConnectionTimeout(10);
@@ -51,11 +53,7 @@ public class MqttClientConfig implements HealthIndicator {
             subscribed = false;
             try {
               client.subscribe(
-                  new String[] {
-                    "airsense/AIRSENSE-001/telemetry",
-                    "airsense/AIRSENSE-001/state",
-                    "airsense/AIRSENSE-001/metadata"
-                  },
+                  new String[] {"airsense/+/telemetry", "airsense/+/state", "airsense/+/metadata"},
                   new int[] {1, 1, 1},
                   null,
                   new IMqttActionListener() {
@@ -97,6 +95,25 @@ public class MqttClientConfig implements HealthIndicator {
             }
           }
         });
+  }
+
+  private static MqttConnectOptions connectOptions(
+      String uri, String username, String password, String tlsDir, boolean enabled) {
+    if (!enabled) {
+      return new MqttConnectOptions();
+    }
+    if (tlsDir != null && !tlsDir.isBlank()) {
+      return com.airsense.common.MqttTls.options(uri, tlsDir);
+    }
+    var opts = new MqttConnectOptions();
+    opts.setHttpsHostnameVerificationEnabled(true);
+    if (username != null && !username.isBlank()) {
+      opts.setUserName(username);
+    }
+    if (password != null && !password.isEmpty()) {
+      opts.setPassword(password.toCharArray());
+    }
+    return opts;
   }
 
   @Scheduled(initialDelay = 1000, fixedDelay = 10000)
