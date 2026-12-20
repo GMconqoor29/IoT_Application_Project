@@ -37,6 +37,8 @@ public class IngestionService {
     String device = parts[1], kind = parts[2];
     if (!List.of("telemetry", "state", "metadata").contains(kind) || !repository.enabled(device))
       return new Result(null, false, device);
+    // Broker-retained telemetry is not a fresh delivery. State and metadata may be retained.
+    if (retained && kind.equals("telemetry")) return new Result(null, false, device);
     JsonNode p;
     try {
       if (bytes.length > 4096)
@@ -77,6 +79,9 @@ public class IngestionService {
       var existing = repository.accepted(in.deviceId(), in.messageId());
       if (existing.isPresent()) {
         var row = existing.get();
+        if (!java.security.MessageDigest.isEqual(hash(row.canonicalPayload()), row.digest()))
+          throw new ApiException(
+              503, "CONFIGURATION_ERROR", "Stored telemetry integrity check failed.");
         if (row.canonicalPayload().equals(canonical(p)))
           return new Result(
               receipt(in.deviceId(), in.messageId(), row.receivedAt(), "COMMITTED"),

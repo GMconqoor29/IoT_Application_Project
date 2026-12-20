@@ -84,7 +84,8 @@ export default function App() {
           <div>
             <span className="public-label">{session ? session.username : 'Public monitoring'}</span>
             <button className="small-button" onClick={() => setView('Settings')}>
-              {session ? 'Administrator' : 'Admin sign in'} <span>↗</span>
+              {session ? (session.role === 'ADMIN' ? 'Administrator' : 'Viewer') : 'Sign in'}{' '}
+              <span>↗</span>
             </button>
           </div>
         </header>

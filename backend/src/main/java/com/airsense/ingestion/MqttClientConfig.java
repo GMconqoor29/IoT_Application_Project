@@ -51,7 +51,11 @@ public class MqttClientConfig implements HealthIndicator {
             subscribed = false;
             try {
               client.subscribe(
-                  new String[] {"airsense/+/telemetry", "airsense/+/state", "airsense/+/metadata"},
+                  new String[] {
+                    "airsense/AIRSENSE-001/telemetry",
+                    "airsense/AIRSENSE-001/state",
+                    "airsense/AIRSENSE-001/metadata"
+                  },
                   new int[] {1, 1, 1},
                   null,
                   new IMqttActionListener() {

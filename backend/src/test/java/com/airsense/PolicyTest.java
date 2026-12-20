@@ -164,7 +164,7 @@ class PolicyTest {
     assertTrue(json.path("items").isArray());
     assertFalse(json.path("items").get(0).has("profileId"));
     assertTrue(JsonSupport.MAPPER.valueToTree(new DeviceList(List.of())).path("items").isArray());
-    assertFalse(new AuthModels.Login("admin", "secret").toString().contains("secret"));
+    assertFalse(new AuthModels.Login("admin", "secret", "123456").toString().contains("secret"));
     assertFalse(
         new AuthModels.LoginResult(
                 new AuthModels.SessionResponse("admin", "ADMIN", "secret"), "secret")

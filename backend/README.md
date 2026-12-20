@@ -196,3 +196,43 @@ psql --dbname=airsense_restore_check -c 'SELECT count(*) FROM measurements; SELE
 ```
 
 Use a newly named restore-check database; never restore over the running trial database. Compare measurement counts, representative original payload hashes, profiles, calibration IDs, users, and current thresholds against the source. Start an isolated backend against the restored database and verify latest/history/statistics. A documented procedure is not proof of a successful restore; record execution and results in `docs/IMPLEMENTATION_VERIFICATION.md`.
+
+## Viewer and administrator access
+
+Monitoring and threshold reads remain public. Only ADMIN can PUT a threshold.
+A signed-in VIEWER receives HTTP 403 for edits. Both roles can log out.
+The backend reads the current role and enabled flag from PostgreSQL for every protected request.
+The existing HttpOnly session cookie and Origin/CSRF checks apply to both roles.
+
+After Flyway migration V5, use the administrator provisioning command above with
+the final argument viewer and environment variables VIEWER_USERNAME and VIEWER_PASSWORD.
+Use the same database settings and password requirements. No default accounts are created.
+
+## Administrator two-factor authentication
+
+Before deploying V6, enroll each existing administrator in a private terminal.
+From the repository root run `python backend/tools/enroll_totp.py USERNAME`.
+Use the exact account name. Add the displayed key to a time-based authenticator
+and enter its six-digit code in the terminal. Close the private terminal after setup.
+This command provisions only the second factor. Create the account separately with Provision.
+V6 expires existing admin sessions. An administrator without a readable key cannot log in.
+Viewers still use passwords alone.
+
+The default key directory is backend/secrets/totp. Compose mounts it read-only.
+For a standalone JVM started outside backend, set TOTP_DIR to the absolute host directory.
+Restrict filesystem access, including backups. On Linux grant the backend container UID 10001
+read access and directory traversal. Windows inherits permissions from the parent directory.
+Keep server and phone time synchronized. The backend accepts one adjacent 30-second step
+in either direction and atomically consumes the step with session creation.
+To recover a lost factor, disable the account, invalidate sessions and remove its old key
+under operator control before re-enrolling. Retire keys when deleting or renaming accounts.
+
+## Telemetry delivery
+
+Only state and metadata may be replayed by the broker as retained messages.
+The backend ignores MQTT deliveries flagged as retained telemetry, including known IDs.
+MQTT 3.1.1 may deliver the original live publish without that flag.
+V7 checks the SHA-256 digest of canonical JSON for new rows. Prior rows are checked
+when replayed, without a bulk migration. This detects inconsistent data, not a malicious
+database operator able to replace both fields. Matching retries receive their original
+receipt. Conflicting content is rejected. Late samples remain historical evidence.

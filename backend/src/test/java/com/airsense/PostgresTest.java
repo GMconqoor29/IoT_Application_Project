@@ -25,6 +25,7 @@ import org.springframework.mock.web.*;
 @EnabledIfEnvironmentVariable(named = "TEST_DATABASE_URL", matches = ".+")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PostgresTest {
+  @org.junit.jupiter.api.io.TempDir static java.nio.file.Path totpDir;
   JdbcTemplate db;
   IngestionService ingestion;
   MonitoringService measurements;
@@ -75,7 +76,9 @@ class PostgresTest {
             new FreshnessPolicy(clock),
             new ConditionEvaluator(),
             clock);
-    admin = new AuthService(new AuthRepository(db), manager, "http://localhost:8080", clock);
+    admin =
+        new AuthService(
+            new AuthRepository(db), manager, "http://localhost:8080", clock, totpDir.toString());
     guard = new AdminGuard(admin);
     authController = new AuthController(admin, contracts, false);
   }
@@ -302,10 +305,16 @@ class PostgresTest {
     var request = new MockHttpServletRequest();
     request.addHeader("Origin", "http://localhost:8080");
     var response = new MockHttpServletResponse();
+    byte[] key = new byte[20];
+    new java.security.SecureRandom().nextBytes(key);
+    java.nio.file.Files.write(com.airsense.auth.Totp.file(totpDir, username), key);
     var session =
         authController.login(
             JsonSupport.MAPPER.writeValueAsString(
-                new AuthModels.Login(username, "long-test-password")),
+                new AuthModels.Login(
+                    username,
+                    "long-test-password",
+                    com.airsense.auth.Totp.code(key, Instant.now().getEpochSecond() / 30))),
             request,
             response);
     String token = response.getHeader("Set-Cookie").split(";", 2)[0].split("=", 2)[1];

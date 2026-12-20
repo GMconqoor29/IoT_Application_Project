@@ -32,8 +32,12 @@ public class AuthRepository {
   public Optional<Session> session(byte[] hash) {
     return db
         .query(
-            "select u.id,s.csrf_token_hash from admin_sessions s join users u on u.id=s.user_id where s.session_id_hash=? and s.expires_at>now() and s.invalidated_at is null and u.enabled and u.role='ADMIN'",
-            (r, n) -> new Session(r.getObject("id", UUID.class), r.getBytes("csrf_token_hash")),
+            "select u.id,u.role,s.csrf_token_hash from admin_sessions s join users u on u.id=s.user_id where s.session_id_hash=? and s.expires_at>now() and s.invalidated_at is null and u.enabled and (u.role='VIEWER' or (u.role='ADMIN' and s.totp_verified))",
+            (r, n) ->
+                new Session(
+                    r.getObject("id", UUID.class),
+                    r.getBytes("csrf_token_hash"),
+                    r.getString("role")),
             hash)
         .stream()
         .findFirst();
@@ -43,12 +47,22 @@ public class AuthRepository {
     db.update("update admin_sessions set invalidated_at=now() where session_id_hash=?", hash);
   }
 
-  public void create(byte[] session, UUID user, byte[] csrf) {
+  public boolean consumeStep(UUID user, long step) {
+    return db.update(
+            "update users set last_totp_step=? where id=? and enabled and role='ADMIN' and (last_totp_step is null or last_totp_step < ?)",
+            step,
+            user,
+            step)
+        == 1;
+  }
+
+  public void create(byte[] session, UUID user, byte[] csrf, boolean verified) {
     db.update(
-        "insert into admin_sessions(session_id_hash,user_id,csrf_token_hash,created_at,expires_at) values(?,?,?,now(),now()+interval '8 hours')",
+        "insert into admin_sessions(session_id_hash,user_id,csrf_token_hash,created_at,expires_at,totp_verified) values(?,?,?,now(),now()+interval '8 hours',?)",
         session,
         user,
-        csrf);
+        csrf,
+        verified);
   }
 
   public void cleanup() {

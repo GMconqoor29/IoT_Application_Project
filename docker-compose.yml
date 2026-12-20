@@ -37,6 +37,7 @@ services:
     container_name: iot-backend
     volumes:
       - ./.mqtt-pki/backend:/app/mqtt:ro
+      - ./backend/secrets/totp:/app/secrets/totp:ro
     depends_on:
       database:
         condition: service_healthy

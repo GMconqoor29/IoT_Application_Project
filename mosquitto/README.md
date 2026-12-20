@@ -9,7 +9,7 @@ Run from the repository root with Python 3, OpenSSL 3 (Git for Windows also work
 
 ## Credentials and permissions
 
-Mosquitto uses the verified certificate CN for both username and client ID. Only one connection per identity is possible. Stop the real node before using the simulator. The ACL in backend/deploy/acl permits AIRSENSE-001 to write its own telemetry, state and metadata and read its receipts. The backend has the inverse permissions across devices. Commands are disabled. Provision separate client keys and ACL entries before adding more devices.
+Mosquitto uses the verified certificate CN for both username and client ID. Only one connection per identity is possible. The ACL in backend/deploy/acl permits AIRSENSE-001 to write its own telemetry, state and metadata and read its receipts. The backend has the inverse permissions for AIRSENSE-001 only. Commands are disabled.
 
 The local CA key stays outside both containers. Keep .mqtt-pki, firmware/include/config/mqtt_identity.h and compiled firmware private. The ESP32 demo embeds its key in flash. Use protected device storage for deployment. Restrict host file access and store the CA key offline. On native Linux grant read access to the appropriate container users (Mosquitto and backend UID 10001) for their own mounted directories only. Leaf certificates expire after 365 days. Replace them before expiry. If a key leaks, disable its ACL entry, disconnect the client and replace the compromised identity before restoring access.
 

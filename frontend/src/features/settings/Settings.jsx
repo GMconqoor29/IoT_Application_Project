@@ -4,6 +4,10 @@ import ErrorBox from '../../shared/components/ErrorBox.jsx';
 import { request } from '../../shared/api/client.js';
 import { fixtureThresholds } from '../../fixtures/monitoring.js';
 import RuleEditor from './RuleEditor.jsx';
+export function canEditThresholds(session, demo) {
+  return !demo && session?.role === 'ADMIN';
+}
+
 export default function Settings({ deviceId, demo, session, setSession }) {
   const [rules, setRules] = useState([]),
     [error, setError] = useState(null),
@@ -11,7 +15,7 @@ export default function Settings({ deviceId, demo, session, setSession }) {
   const [busy, setBusy] = useState(false),
     [loginBusy, setLoginBusy] = useState(false),
     [authError, setAuthError] = useState(null);
-  const [credentials, setCredentials] = useState({ username: '', password: '' });
+  const [credentials, setCredentials] = useState({ username: '', password: '', otp: '' });
   useEffect(() => {
     const controller = new AbortController();
     setBusy(true);
@@ -38,13 +42,16 @@ export default function Settings({ deviceId, demo, session, setSession }) {
     setLoginBusy(true);
     setAuthError(null);
     try {
-      const result = await request('/api/auth/login', { method: 'POST', body: credentials });
-      if (result.role !== 'ADMIN') throw new Error('Administrator access is required.');
+      const result = await request('/api/auth/login', {
+        method: 'POST',
+        body: { ...credentials, otp: credentials.otp || undefined },
+      });
+      if (!['ADMIN', 'VIEWER'].includes(result.role)) throw new Error('Unknown account role.');
       setSession(result);
-      setCredentials({ username: '', password: '' });
+      setCredentials({ username: '', password: '', otp: '' });
     } catch (e) {
       setAuthError(e);
-      setCredentials((c) => ({ ...c, password: '' }));
+      setCredentials((c) => ({ ...c, password: '', otp: '' }));
     } finally {
       setLoginBusy(false);
     }
@@ -66,7 +73,7 @@ export default function Settings({ deviceId, demo, session, setSession }) {
     <div className="settings-layout">
       <section className="panel auth-panel">
         <div className="panel-title">
-          <h2>Administrator access</h2>
+          <h2>Account access</h2>
           <span>⌑</span>
         </div>
         <p>
@@ -78,7 +85,7 @@ export default function Settings({ deviceId, demo, session, setSession }) {
           </div>
         ) : session ? (
           <>
-            <Badge value="ADMIN" />
+            <Badge value={session.role} />
             <p>
               Signed in as <strong>{session.username}</strong>
             </p>
@@ -109,8 +116,21 @@ export default function Settings({ deviceId, demo, session, setSession }) {
                 onChange={(e) => setCredentials({ ...credentials, password: e.target.value })}
               />
             </label>
+            <label>
+              Authenticator code (admins only)
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                placeholder="6 digits"
+                value={credentials.otp}
+                onChange={(e) => setCredentials({ ...credentials, otp: e.target.value })}
+              />
+            </label>
             <button className="primary" disabled={loginBusy}>
-              {loginBusy ? 'Signing in…' : 'Sign in to configure'} <span>→</span>
+              {loginBusy ? 'Signing in…' : 'Sign in'} <span>→</span>
             </button>
           </form>
         )}
@@ -133,7 +153,7 @@ export default function Settings({ deviceId, demo, session, setSession }) {
           <RuleEditor
             key={`${deviceId}:${rule.id}`}
             rule={rule}
-            readOnly={demo || !session}
+            readOnly={!canEditThresholds(session, demo)}
             session={session}
             onExpired={() => setSession(null)}
             onSaved={(updated) =>

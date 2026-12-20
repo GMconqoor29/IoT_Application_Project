@@ -5,7 +5,7 @@ import java.util.UUID;
 public final class AuthModels {
   private AuthModels() {}
 
-  public record Login(String username, String password) {
+  public record Login(String username, String password, String otp) {
     public String toString() {
       return "Login[credentials=REDACTED]";
     }
@@ -29,7 +29,7 @@ public final class AuthModels {
     }
   }
 
-  public record Session(UUID userId, byte[] csrfHash) {
+  public record Session(UUID userId, byte[] csrfHash, String role) {
     public String toString() {
       return "Session[tokens=REDACTED]";
     }
