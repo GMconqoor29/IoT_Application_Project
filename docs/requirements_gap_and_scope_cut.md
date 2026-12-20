@@ -17,7 +17,7 @@
    - [V1__storage.sql](file:///d:/Code/IoT_Application_Project/backend/src/main/resources/db/migration/V1__storage.sql#L56) enforces `FOREIGN KEY (device_id, profile_id, dust_calibration_id) REFERENCES calibrations(...)`.
    - [simulator.sql](file:///d:/Code/IoT_Application_Project/backend/provision/simulator.sql) only provisions `dust-fit-001`, whereas the firmware sends `gp2y-bench-v1`. Without provisioning `gp2y-bench-v1` (and updating `dust-rule-001` if targeting `dustEstimateUgM3`), the backend will reject live GP2Y telemetry.
 
-3. **Alert History, Hysteresis, and Notification Delivery (`FR-16`–`FR-21`, `NFR-03`, `NFR-16`) are not implemented yet**
+3. ~~**Alert History, Hysteresis, and Notification Delivery (`FR-16`–`FR-21`, `NFR-03`, `NFR-16`) are not implemented yet**~~ ✅ **Implemented on `feat/alerts`** (migration `V5__alerts.sql`, `com.airsense.alert`, `GET /api/devices/{id}/alerts`, dashboard Alerts page + Overview banner, Telegram outbox). Original finding kept below for context.
    - `ConditionEvaluator` computes live `WARNING` / `ALERT` status on `/api/devices/{id}/latest`, **but** there is no `alerts` table, no alert history endpoint/UI (`FR-21`), no oscillation/hysteresis state tracking (`FR-20` — `recovery_high`/`recovery_low` columns exist in DB but are unused), and no notification delivery (`FR-19`).
 
 ---
@@ -35,8 +35,8 @@
 | | `FR-07`, `FR-08` | 🟢 Done | `FreshnessPolicy.java` computes `online` and `FRESH` / `STALE` / `UNKNOWN`; UI warns on stale data. |
 | **Numerical & Thresholds** | `FR-09`, `FR-10`, `FR-11` | 🟢 Done | Min/Max/Mean stats (`/stats`), Recharts time-series with gap preservation, 1h / 24h / 7d / Custom ranges (`History.jsx`). |
 | | `FR-12`, `FR-13`, `FR-14`, `FR-15` | 🟢 Done | Admin-editable thresholds (`Settings.jsx`, `ThresholdController.java`), backend evaluation, and per-parameter violation reasons (`ConditionEvaluator.java`). |
-| **Alerts** | `FR-16`, `FR-17`, `FR-18` | 🟡 Partial | Live `ALERT` status + parameter/value/device shown on Overview, but not persisted as discrete alert events. |
-| | `FR-19`, `FR-20`, `FR-21` | 🔴 Missing | No notification delivery, no hysteresis state machine, no alert history table/UI. |
+| **Alerts** | `FR-16`, `FR-17`, `FR-18` | 🟢 Done | Durable alert episodes (`alerts` table) with parameter, value, peak, device/location and timestamps; Overview banner + sidebar count. |
+| | `FR-19`, `FR-20`, `FR-21` | 🟢 Done | Telegram notification on open/escalation via durable outbox; recovery-band hysteresis in `AlertPolicy`; alert history API + Alerts page. Needs `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` for live delivery. |
 | **Recommendations** | `FR-22`, `FR-23`, `FR-24`, `FR-25` | 🟢 Done | Generated in `ConditionEvaluator.java` with `measurementIds`, ventilation guidance, and automatic withdrawal on recovery. |
 | **User Roles** | `FR-26` | 🟢 Done | Cookie + CSRF admin auth (`AuthController.java`, `AdminGuard.java`); public monitoring vs. admin-only threshold edits. |
 
@@ -46,7 +46,7 @@
 | :--- | :--- | :---: | :--- |
 | **Performance** | `NFR-01`, `NFR-04` | 🟢 Done | 30 s report interval; 5 s frontend auto-poll without page reload (`useMonitoring.js`). |
 | | `NFR-02` | 🟡 Unverified | Easy to verify: query `received_at - measured_at` in PostgreSQL and record in slides. |
-| | `NFR-03` | 🔴 Missing | Tied to alert delivery (`FR-19`). |
+| | `NFR-03` | 🟡 Unverified | Outbox is drained every 3 s; record `notifiedAt - openedAt` from `/api/devices/{id}/alerts` during the trial. |
 | **Reliability** | `NFR-05` | 🟢 Done | `WiFiMulti` + automatic Wi-Fi & MQTT reconnect (`connectivity.cpp`). |
 | | `NFR-06` | 🔴 Missing | No offline telemetry buffer on ESP32; readings are dropped while MQTT is disconnected. |
 | | `NFR-07` | 🔴 Pending | 7-day continuous trial not yet completed (start immediately after soldering GP2Y1010!). |
@@ -54,7 +54,7 @@
 | **Security** | `NFR-10` | 🟡 Partial | TLS + user/pass supported in code (EMQX Cloud ready), but local `mosquitto.conf` currently has `allow_anonymous true`. |
 | | `NFR-11`, `NFR-12` | 🟢 Done | All threshold writes protected by `AdminGuard` + CSRF + Origin checks. |
 | **Usability** | `NFR-13`, `NFR-14`, `NFR-15` | 🟢 Done | 4 cards on main view, distinct Normal/Warning/Alert badges, 1-click access to History. |
-| | `NFR-16` | 🔴 Missing | Tied to single-message alert notification (`FR-19`). |
+| | `NFR-16` | 🟢 Done | One self-contained message: device, location, parameter, value, time and advice (`AlertMessage`). |
 | **Maintainability** | `NFR-17`, `NFR-18`, `NFR-19`, `NFR-20` | 🟢 Done | `deviceId` everywhere, runtime thresholds without reflashing, multi-node DB/API ready (demoable with `Simulator.java`). |
 | **Environment / Ops** | `NFR-21`, `NFR-22`, `NFR-23` | 🟡 Pending | Needs soldered GP2Y1010 cable + stable 5 V USB adapter (fixes brownouts) + continuous trial log. |
 

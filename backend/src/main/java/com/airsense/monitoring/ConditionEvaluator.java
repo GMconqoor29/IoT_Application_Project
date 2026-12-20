@@ -3,6 +3,7 @@ package com.airsense.monitoring;
 import static com.airsense.monitoring.MonitoringModels.*;
 import static com.airsense.threshold.ThresholdModels.*;
 
+import com.airsense.threshold.ThresholdLevels;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.util.*;
@@ -24,27 +25,12 @@ public class ConditionEvaluator {
       if (!rule.enabled() || !rule.deviceId().equals(p.path("deviceId").asText())) continue;
       String parameter = rule.parameter();
       covered.add(parameter);
-      var value = p.path(parameter.equals("dustAdcMv") ? "raw" : "values").path(parameter);
-      String binding =
-          switch (parameter) {
-            case "dustEstimateUgM3" -> reading.dustCalibrationId();
-            case "dustAdcMv" -> reading.profileId();
-            default -> null;
-          };
-      boolean bound = List.of("dustEstimateUgM3", "dustAdcMv").contains(parameter);
-      if (!value.isNumber()
-          || !validQuality(p, parameter)
-          || (bound
-              && !Objects.equals(
-                  binding,
-                  parameter.equals("dustAdcMv") ? rule.profileId() : rule.calibrationId()))) {
+      BigDecimal value = usableValue(reading, rule);
+      if (value == null) {
         unknown = true;
         continue;
       }
-      int level =
-          violates(value.decimalValue(), rule.alert())
-              ? 2
-              : violates(value.decimalValue(), rule.warning()) ? 1 : 0;
+      int level = ThresholdLevels.level(value, rule);
       severity = Math.max(severity, level);
       if (level > 0) {
         reasons.add(
@@ -52,17 +38,12 @@ public class ConditionEvaluator {
                 + " is "
                 + (level == 2 ? "ALERT" : "WARNING")
                 + " at "
-                + value
+                + p.path(parameter.equals("dustAdcMv") ? "raw" : "values").path(parameter)
                 + " "
                 + rule.unit());
-        String advice =
-            parameter.equals("co2Ppm")
-                ? "CO2 is elevated; open windows or increase room ventilation."
-                : parameter.startsWith("dust")
-                    ? "Check dust sources, filtration and outdoor conditions before ventilating."
-                    : "Check room conditions and adjust ventilation or comfort settings.";
         recommendations.add(
-            new Recommendation(rule.id(), advice, List.of(p.path("messageId").asText()), "ACTIVE"));
+            new Recommendation(
+                rule.id(), advice(parameter), List.of(p.path("messageId").asText()), "ACTIVE"));
       }
     }
     if (!covered.containsAll(List.of("temperatureC", "humidityPct", "co2Ppm"))
@@ -74,17 +55,46 @@ public class ConditionEvaluator {
         List.copyOf(recommendations));
   }
 
-  private boolean violates(BigDecimal value, Bounds bounds) {
-    return bounds.low() != null && value.compareTo(bounds.low()) <= 0
-        || bounds.high() != null && value.compareTo(bounds.high()) >= 0;
+  /**
+   * The reading's value for a rule, or null when it cannot be evaluated: missing, poor sensor
+   * quality, or produced under a different acquisition profile or calibration than the rule's.
+   */
+  public static BigDecimal usableValue(Measurement reading, Rule rule) {
+    var p = reading.telemetry();
+    String parameter = rule.parameter();
+    var value = p.path(parameter.equals("dustAdcMv") ? "raw" : "values").path(parameter);
+    String binding =
+        switch (parameter) {
+          case "dustEstimateUgM3" -> reading.dustCalibrationId();
+          case "dustAdcMv" -> reading.profileId();
+          default -> null;
+        };
+    boolean bound = List.of("dustEstimateUgM3", "dustAdcMv").contains(parameter);
+    if (!value.isNumber()
+        || !validQuality(p, parameter)
+        || (bound
+            && !Objects.equals(
+                binding,
+                parameter.equals("dustAdcMv") ? rule.profileId() : rule.calibrationId()))) {
+      return null;
+    }
+    return value.decimalValue();
   }
 
-  private boolean validQuality(JsonNode p, String parameter) {
+  public static String advice(String parameter) {
+    if (parameter.equals("co2Ppm")) {
+      return "CO2 is elevated; open windows or increase room ventilation.";
+    }
+    if (parameter.startsWith("dust")) {
+      return "Check dust sources, filtration and outdoor conditions before ventilating.";
+    }
+    return "Check room conditions and adjust ventilation or comfort settings.";
+  }
+
+  private static boolean validQuality(JsonNode p, String parameter) {
     return p.path("quality")
         .path(
-            parameter.startsWith("dust")
-                ? "dust"
-                : parameter.equals("co2Ppm") ? "scd40" : "sht30")
+            parameter.startsWith("dust") ? "dust" : parameter.equals("co2Ppm") ? "scd40" : "sht30")
         .asText()
         .equals("VALID");
   }

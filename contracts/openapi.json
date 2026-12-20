@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AirSense API",
-    "version": "1.1.0",
-    "description": "Contract only; no server implementation. MQ-135 gas response ratio and experimental dust response, never CO2/eCO2 or official AQI. See README.md for ingestion, calibration, ordering and validation semantics. Current-alert-only scope: no historical alert endpoint or durable alert state; notification suppression settings belong to backend configuration."
+    "version": "1.2.0",
+    "description": "Contract only; no server implementation. MQ-135 gas response ratio and experimental dust response, never CO2/eCO2 or official AQI. See README.md for ingestion, calibration, ordering and validation semantics. Alert episodes are durable backend state with recovery-band hysteresis; notification channels and suppression settings belong to backend configuration."
   },
   "servers": [
     {
@@ -597,6 +597,124 @@
           },
           "403": {
             "description": "Administrator or CSRF check failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/devices/{id}/alerts": {
+      "get": {
+        "operationId": "listAlerts",
+        "summary": "Get alert episodes ordered by openedAt then id, newest first",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ACTIVE",
+                "RESOLVED"
+              ]
+            },
+            "description": "Omit for both."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+            },
+            "description": "Inclusive UTC opening time; give together with to."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+            },
+            "description": "Exclusive UTC opening time; must exceed from. Maximum range 31 days."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "description": "Opaque keyset cursor bound to filters; do not interpret."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "description": ""
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -2325,6 +2443,293 @@
           "csrfToken"
         ],
         "additionalProperties": false
+      },
+      "Alert": {
+        "type": "object",
+        "description": "One alert episode: opens when a value reaches a warning or alert bound, may escalate to ALERT, never de-escalates, and resolves only once the value is back inside the recovery band (hysteresis) or the rule is disabled. Unusable readings hold the episode unchanged.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deviceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "location": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "thresholdId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "thresholdRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Rule revision when the episode opened."
+          },
+          "parameter": {
+            "enum": [
+              "temperatureC",
+              "humidityPct",
+              "co2Ppm",
+              "dustAdcMv",
+              "dustEstimateUgM3"
+            ]
+          },
+          "unit": {
+            "enum": [
+              "degC",
+              "%RH",
+              "ppm",
+              "mV",
+              "ug/m3"
+            ]
+          },
+          "level": {
+            "enum": [
+              "WARNING",
+              "ALERT"
+            ]
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "RESOLVED"
+            ]
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "enum": [
+                  "RECOVERED",
+                  "RULE_DISABLED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recommendation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$",
+            "description": "Acquisition time of the measurement that opened the episode."
+          },
+          "openedValue": {
+            "type": "number"
+          },
+          "peakValue": {
+            "type": "number",
+            "description": "Value furthest from acceptable conditions so far."
+          },
+          "lastValue": {
+            "type": "number"
+          },
+          "lastMeasuredAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+          },
+          "escalatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolvedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notifiedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the latest notification was delivered, if any."
+          }
+        },
+        "required": [
+          "id",
+          "deviceId",
+          "location",
+          "thresholdId",
+          "thresholdRevision",
+          "parameter",
+          "unit",
+          "level",
+          "status",
+          "resolution",
+          "recommendation",
+          "openedAt",
+          "openedValue",
+          "peakValue",
+          "lastValue",
+          "lastMeasuredAt",
+          "escalatedAt",
+          "resolvedAt",
+          "notifiedAt"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "ACTIVE"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "resolution": {
+                  "type": "null"
+                },
+                "resolvedAt": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "resolution": {
+                  "enum": [
+                    "RECOVERED",
+                    "RULE_DISABLED"
+                  ]
+                },
+                "resolvedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "level": {
+                  "const": "WARNING"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "escalatedAt": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "AlertPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false,
+        "examples": [
+          {
+            "items": [
+              {
+                "id": "6f1c2a9e-4b7d-4c3a-9e21-8d5f0b7a1c34",
+                "deviceId": "AIRSENSE-001",
+                "location": "D9-405",
+                "thresholdId": "co2-rule-001",
+                "thresholdRevision": 1,
+                "parameter": "co2Ppm",
+                "unit": "ppm",
+                "level": "ALERT",
+                "status": "ACTIVE",
+                "resolution": null,
+                "recommendation": "CO2 is elevated; open windows or increase room ventilation.",
+                "openedAt": "2026-11-06T07:00:00Z",
+                "openedValue": 1120,
+                "peakValue": 1640,
+                "lastValue": 1510,
+                "lastMeasuredAt": "2026-11-06T07:02:00Z",
+                "escalatedAt": "2026-11-06T07:01:00Z",
+                "resolvedAt": null,
+                "notifiedAt": "2026-11-06T07:01:03Z"
+              },
+              {
+                "id": "0b9e4d21-7a3f-4e8c-b5d6-2c1f9a8e7d60",
+                "deviceId": "AIRSENSE-001",
+                "location": "D9-405",
+                "thresholdId": "humidity-rule-001",
+                "thresholdRevision": 1,
+                "parameter": "humidityPct",
+                "unit": "%RH",
+                "level": "WARNING",
+                "status": "RESOLVED",
+                "resolution": "RECOVERED",
+                "recommendation": "Check room conditions and adjust ventilation or comfort settings.",
+                "openedAt": "2026-11-06T06:00:00Z",
+                "openedValue": 71.2,
+                "peakValue": 74.8,
+                "lastValue": 64.1,
+                "lastMeasuredAt": "2026-11-06T06:20:00Z",
+                "escalatedAt": null,
+                "resolvedAt": "2026-11-06T06:20:00Z",
+                "notifiedAt": null
+              }
+            ],
+            "nextCursor": null
+          }
+        ]
       }
     }
   }

@@ -34,6 +34,9 @@ services:
       MQTT_PASSWORD: ${MQTT_PASSWORD:?Set MQTT_PASSWORD}
       APP_ORIGIN: http://localhost:8080
       SECURE_COOKIE: "false"
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      ALERT_TIME_ZONE: ${ALERT_TIME_ZONE:-Asia/Ho_Chi_Minh}
     depends_on:
       database:
         condition: service_healthy

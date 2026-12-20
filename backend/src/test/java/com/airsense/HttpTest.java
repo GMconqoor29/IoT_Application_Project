@@ -86,6 +86,15 @@ class HttpTest {
             String.class);
     assertEquals(200, stats.getStatusCode().value());
     validate("Statistics", stats.getBody());
+    var alerts = http.getForEntity("/api/devices/AIRSENSE-001/alerts", String.class);
+    assertEquals(200, alerts.getStatusCode().value());
+    validate("AlertPage", alerts.getBody());
+    var badStatus = http.getForEntity("/api/devices/AIRSENSE-001/alerts?status=OPEN", String.class);
+    assertEquals(400, badStatus.getStatusCode().value());
+    validate("Error", badStatus.getBody());
+    assertEquals(
+        404,
+        http.getForEntity("/api/devices/UNKNOWN/alerts", String.class).getStatusCode().value());
     var headers = new HttpHeaders();
     headers.setContentType(MediaType.APPLICATION_JSON);
     var unauthorized =

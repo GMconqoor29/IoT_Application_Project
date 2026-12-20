@@ -15,6 +15,15 @@ public class FreshnessPolicy {
     this.started = clock.instant();
   }
 
+  public static boolean freshAcquisition(Measurement reading, Instant now) {
+    if (reading == null || reading.measuredAt() == null) {
+      return false;
+    }
+    long age = Math.max(90, 3L * reading.reportIntervalSec());
+    return !reading.measuredAt().isAfter(now)
+        && !reading.measuredAt().isBefore(now.minusSeconds(age));
+  }
+
   public Device device(DeviceEvidence evidence, Measurement reading) {
     Instant now = clock.instant(),
         last = evidence.lastReceivedAt(),
@@ -25,11 +34,7 @@ public class FreshnessPolicy {
     if (state != null && (last == null || state.isAfter(last)))
       online = evidence.reportedOnline() && state.isAfter(started);
     boolean reception = last != null && !last.isBefore(now.minusSeconds(age));
-    boolean acquisition =
-        reading != null
-            && reading.measuredAt() != null
-            && !reading.measuredAt().isAfter(now)
-            && !reading.measuredAt().isBefore(now.minusSeconds(age));
+    boolean acquisition = freshAcquisition(reading, now);
     return new Device(
         evidence.deviceId(),
         evidence.location(),
