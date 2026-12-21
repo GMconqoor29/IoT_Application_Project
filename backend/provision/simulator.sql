@@ -16,4 +16,4 @@ INSERT INTO thresholds(id,device_id,parameter,unit,calibration_id,profile_id,dir
 ('co2-rule-001','AIRSENSE-001','co2Ppm','ppm',NULL,NULL,'UPPER',1000,1500,900,true),
 ('temperature-rule-001','AIRSENSE-001','temperatureC','degC',NULL,NULL,'UPPER',30,35,29,true),
 ('humidity-rule-001','AIRSENSE-001','humidityPct','%RH',NULL,NULL,'UPPER',70,80,65,true),
-('dust-rule-001','AIRSENSE-001','dustAdcMv','mV',NULL,'simulator-s3-001','UPPER',1500,2000,1400,true);
+('dust-rule-001','AIRSENSE-001','dustEstimateUgM3','ug/m3','gp2y-bench-v1',NULL,'UPPER',35,55,25,true);

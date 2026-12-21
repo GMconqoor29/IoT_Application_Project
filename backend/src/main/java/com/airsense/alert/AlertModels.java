@@ -23,6 +23,8 @@ public final class AlertModels {
       String location,
       String thresholdId,
       long thresholdRevision,
+      BigDecimal thresholdValue,
+      String thresholdOperator,
       String parameter,
       String unit,
       String level,
@@ -52,6 +54,8 @@ public final class AlertModels {
       String unit,
       String level,
       BigDecimal value,
+      BigDecimal thresholdValue,
+      String thresholdOperator,
       Instant measuredAt,
       String recommendation) {}
 }

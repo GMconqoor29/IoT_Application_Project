@@ -94,6 +94,8 @@ export function fixtureAlerts(scenario, status = 'ALL') {
     items.unshift({
       ...active,
       level: 'WARNING',
+      thresholdValue: 1000,
+      thresholdOperator: 'GTE',
       peakValue: 1120,
       lastValue: 1120,
       lastMeasuredAt: active.openedAt,

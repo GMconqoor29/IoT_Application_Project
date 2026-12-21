@@ -91,6 +91,7 @@ public class AlertService {
           repository.open(
               UUID.randomUUID(),
               rule,
+              ThresholdLevels.crossedBound(value, rule),
               latest.location(),
               decision.level(),
               ConditionEvaluator.advice(rule.parameter()),
@@ -101,6 +102,7 @@ public class AlertService {
       case ESCALATE ->
           repository.escalate(
               current.id(),
+              ThresholdLevels.crossedBound(value, rule),
               value,
               peak(value, current, rule),
               measuredAt,

@@ -7,6 +7,7 @@ import {
   appendPage,
   bannerAlerts,
   formatDuration,
+  formatThreshold,
   parameterLabel,
   parameterUnit,
 } from '../src/features/alerts/model.js';
@@ -65,4 +66,19 @@ test('parameters use the dashboard channel labels and units', () => {
   assert.equal(parameterLabel('co2Ppm'), 'Carbon dioxide (CO₂)');
   assert.equal(parameterUnit(active), 'ppm');
   assert.equal(parameterLabel('unknownParameter'), 'unknownParameter');
+});
+
+test('threshold formatting renders operator, value, and unit', () => {
+  assert.equal(formatThreshold(active), '≥ 1,500 ppm');
+  assert.equal(
+    formatThreshold({
+      ...active,
+      parameter: 'temperatureC',
+      unit: 'degC',
+      thresholdValue: 18,
+      thresholdOperator: 'LTE',
+    }),
+    '≤ 18 °C',
+  );
+  assert.equal(formatThreshold({ ...active, thresholdValue: null }), '—');
 });

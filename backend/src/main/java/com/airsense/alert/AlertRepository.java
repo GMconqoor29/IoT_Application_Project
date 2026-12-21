@@ -7,6 +7,7 @@ import com.airsense.alert.AlertModels.Alert;
 import com.airsense.alert.AlertModels.LatestReading;
 import com.airsense.alert.AlertModels.Notification;
 import com.airsense.monitoring.MonitoringModels.Measurement;
+import com.airsense.threshold.ThresholdLevels.CrossedBound;
 import com.airsense.threshold.ThresholdModels.Rule;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
@@ -83,6 +84,7 @@ public class AlertRepository {
   public void open(
       UUID id,
       Rule rule,
+      CrossedBound crossed,
       String location,
       String level,
       String recommendation,
@@ -91,16 +93,18 @@ public class AlertRepository {
       UUID measurementId,
       Instant now) {
     db.update(
-        "insert into alerts(id,device_id,threshold_id,threshold_revision,parameter,unit,"
-            + "location_snapshot,level,status,recommendation,opened_at,opened_value,"
-            + "opened_measurement_id,peak_value,last_value,last_measured_at,last_measurement_id,"
-            + "notify_pending,notify_event,notify_value,notify_measured_at,notify_version,"
-            + "notify_next_at) "
-            + "values(?,?,?,?,?,?,?,?,'ACTIVE',?,?,?,?,?,?,?,?,true,'OPENED',?,?,1,?)",
+        "insert into alerts(id,device_id,threshold_id,threshold_revision,threshold_value,"
+            + "threshold_operator,parameter,unit,location_snapshot,level,status,recommendation,"
+            + "opened_at,opened_value,opened_measurement_id,peak_value,last_value,"
+            + "last_measured_at,last_measurement_id,notify_pending,notify_event,notify_value,"
+            + "notify_measured_at,notify_version,notify_next_at) "
+            + "values(?,?,?,?,?,?,?,?,?,?,'ACTIVE',?,?,?,?,?,?,?,?,true,'OPENED',?,?,1,?)",
         id,
         rule.deviceId(),
         rule.id(),
         rule.revision(),
+        crossed == null ? null : crossed.value(),
+        crossed == null ? null : crossed.operator(),
         rule.parameter(),
         rule.unit(),
         location,
@@ -120,17 +124,20 @@ public class AlertRepository {
 
   public void escalate(
       UUID id,
+      CrossedBound crossed,
       BigDecimal value,
       BigDecimal peak,
       Instant measuredAt,
       UUID measurementId,
       Instant now) {
     db.update(
-        "update alerts set level='ALERT',escalated_at=?,peak_value=?,last_value=?,"
-            + "last_measured_at=?,last_measurement_id=?,notify_pending=true,"
-            + "notify_event='ESCALATED',notify_value=?,notify_measured_at=?,"
+        "update alerts set level='ALERT',threshold_value=?,threshold_operator=?,escalated_at=?,"
+            + "peak_value=?,last_value=?,last_measured_at=?,last_measurement_id=?,"
+            + "notify_pending=true,notify_event='ESCALATED',notify_value=?,notify_measured_at=?,"
             + "notify_version=notify_version+1,notify_attempts=0,notify_next_at=?,"
             + "notify_error=null,updated_at=now() where id=? and status='ACTIVE'",
+        crossed == null ? null : crossed.value(),
+        crossed == null ? null : crossed.operator(),
         timestamp(measuredAt),
         peak,
         value,
@@ -228,6 +235,8 @@ public class AlertRepository {
                 r.getString("unit"),
                 r.getString("level"),
                 r.getBigDecimal("notify_value"),
+                r.getBigDecimal("threshold_value"),
+                r.getString("threshold_operator"),
                 instant(r, "notify_measured_at"),
                 r.getString("recommendation")),
         timestamp(now),
@@ -271,6 +280,8 @@ public class AlertRepository {
         r.getString("location_snapshot"),
         r.getString("threshold_id"),
         r.getLong("threshold_revision"),
+        r.getBigDecimal("threshold_value"),
+        r.getString("threshold_operator"),
         r.getString("parameter"),
         r.getString("unit"),
         r.getString("level"),

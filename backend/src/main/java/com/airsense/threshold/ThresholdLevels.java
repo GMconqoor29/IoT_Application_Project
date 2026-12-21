@@ -10,6 +10,8 @@ public final class ThresholdLevels {
   public static final int WARNING = 1;
   public static final int ALERT = 2;
 
+  public record CrossedBound(BigDecimal value, String operator) {}
+
   private ThresholdLevels() {}
 
   /** Severity of a value against a rule's warning and alert bounds (bounds are inclusive). */
@@ -21,6 +23,25 @@ public final class ThresholdLevels {
       return WARNING;
     }
     return NONE;
+  }
+
+  /** The specific bound crossed by {@code value} at its highest triggered severity, or null. */
+  public static CrossedBound crossedBound(BigDecimal value, Rule rule) {
+    CrossedBound alert = bound(value, rule.alert());
+    if (alert != null) {
+      return alert;
+    }
+    return bound(value, rule.warning());
+  }
+
+  private static CrossedBound bound(BigDecimal value, Bounds bounds) {
+    if (bounds.low() != null && value.compareTo(bounds.low()) <= 0) {
+      return new CrossedBound(bounds.low(), "LTE");
+    }
+    if (bounds.high() != null && value.compareTo(bounds.high()) >= 0) {
+      return new CrossedBound(bounds.high(), "GTE");
+    }
+    return null;
   }
 
   /**

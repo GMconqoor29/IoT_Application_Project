@@ -22,6 +22,18 @@ public final class AlertMessage {
   public static String format(Notification n, ZoneId zone) {
     String marker = n.level().equals("ALERT") ? "🔴" : "🟠";
     String headline = n.event().equals("ESCALATED") ? "escalated to ALERT" : n.level();
+    String thresholdNote = "";
+    if (n.thresholdValue() != null) {
+      String op = "LTE".equals(n.thresholdOperator()) ? "≤" : "≥";
+      thresholdNote =
+          " (threshold "
+              + op
+              + " "
+              + n.thresholdValue().stripTrailingZeros().toPlainString()
+              + " "
+              + n.unit()
+              + ")";
+    }
     return marker
         + " AirSense "
         + headline
@@ -36,6 +48,7 @@ public final class AlertMessage {
         + n.value().stripTrailingZeros().toPlainString()
         + " "
         + n.unit()
+        + thresholdNote
         + "\n"
         + "Measured: "
         + TIME.format(n.measuredAt().atZone(zone))
