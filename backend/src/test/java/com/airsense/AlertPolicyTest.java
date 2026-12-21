@@ -151,6 +151,37 @@ class AlertPolicyTest {
   }
 
   @Test
+  void crossedBoundIdentifiesWarningAlertAndRangeSides() {
+    var warn = ThresholdLevels.crossedBound(ppm("1100"), co2);
+    assertEquals(ppm("1000"), warn.value());
+    assertEquals("GTE", warn.operator());
+
+    var alert = ThresholdLevels.crossedBound(ppm("1600"), co2);
+    assertEquals(ppm("1500"), alert.value());
+    assertEquals("GTE", alert.operator());
+
+    assertNull(ThresholdLevels.crossedBound(ppm("900"), co2));
+
+    Rule range =
+        new Rule(
+            "temp-rule",
+            "AIRSENSE-001",
+            "temperatureC",
+            "degC",
+            null,
+            1,
+            "RANGE",
+            new Bounds(ppm("18"), ppm("30")),
+            new Bounds(ppm("12"), ppm("35")),
+            new Bounds(ppm("19"), ppm("29")),
+            true,
+            null);
+    var low = ThresholdLevels.crossedBound(ppm("17.5"), range);
+    assertEquals(ppm("18"), low.value());
+    assertEquals("LTE", low.operator());
+  }
+
+  @Test
   void notificationIsOneSelfContainedMessage() {
     var n =
         new Notification(
@@ -164,12 +195,14 @@ class AlertPolicyTest {
             "ppm",
             "ALERT",
             new BigDecimal("1640.0"),
+            new BigDecimal("1500.0"),
+            "GTE",
             Instant.parse("2026-11-06T07:01:00Z"),
             "CO2 is elevated; open windows or increase room ventilation.");
     String text = AlertMessage.format(n, ZoneId.of("Asia/Ho_Chi_Minh"));
     assertTrue(text.contains("escalated to ALERT"), text);
     assertTrue(text.contains("AIRSENSE-001 (D9-405)"), text);
-    assertTrue(text.contains("CO2: 1640 ppm"), text);
+    assertTrue(text.contains("CO2: 1640 ppm (threshold ≥ 1500 ppm)"), text);
     assertTrue(text.contains("2026-11-06 14:01:00 +07:00"), text);
     assertTrue(text.contains("open windows"), text);
   }

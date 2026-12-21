@@ -33,6 +33,19 @@ public class ConditionEvaluator {
       int level = ThresholdLevels.level(value, rule);
       severity = Math.max(severity, level);
       if (level > 0) {
+        var crossed = ThresholdLevels.crossedBound(value, rule);
+        String boundText = "";
+        if (crossed != null) {
+          String op = "LTE".equals(crossed.operator()) ? "<=" : ">=";
+          boundText =
+              " (threshold "
+                  + op
+                  + " "
+                  + crossed.value().stripTrailingZeros().toPlainString()
+                  + " "
+                  + rule.unit()
+                  + ")";
+        }
         reasons.add(
             parameter
                 + " is "
@@ -40,7 +53,8 @@ public class ConditionEvaluator {
                 + " at "
                 + p.path(parameter.equals("dustAdcMv") ? "raw" : "values").path(parameter)
                 + " "
-                + rule.unit());
+                + rule.unit()
+                + boundText);
         recommendations.add(
             new Recommendation(
                 rule.id(), advice(parameter), List.of(p.path("messageId").asText()), "ACTIVE"));

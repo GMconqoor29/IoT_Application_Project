@@ -2479,6 +2479,31 @@
             "minimum": 1,
             "description": "Rule revision when the episode opened."
           },
+          "thresholdValue": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rule bound crossed when the episode opened or escalated."
+          },
+          "thresholdOperator": {
+            "anyOf": [
+              {
+                "enum": [
+                  "GTE",
+                  "LTE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Comparison operator for thresholdValue (GTE for upper bound, LTE for lower bound)."
+          },
           "parameter": {
             "enum": [
               "temperatureC",
@@ -2592,6 +2617,8 @@
           "location",
           "thresholdId",
           "thresholdRevision",
+          "thresholdValue",
+          "thresholdOperator",
           "parameter",
           "unit",
           "level",

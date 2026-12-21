@@ -9,6 +9,7 @@ import {
   alertsPath,
   appendPage,
   formatDuration,
+  formatThreshold,
   parameterLabel,
   parameterUnit,
   statusFilters,
@@ -152,6 +153,7 @@ export default function Alerts({ deviceId, demo, scenario, zone }) {
                   <th scope="col">Parameter</th>
                   <th scope="col">Level</th>
                   <th scope="col">Status</th>
+                  <th scope="col">Threshold</th>
                   <th scope="col">Opened at value</th>
                   <th scope="col">Peak</th>
                   <th scope="col">Latest</th>
@@ -174,6 +176,7 @@ export default function Alerts({ deviceId, demo, scenario, zone }) {
                         <small className="alert-resolution">{label(a.resolution)}</small>
                       )}
                     </td>
+                    <td>{formatThreshold(a)}</td>
                     <td>
                       {number(a.openedValue)} {parameterUnit(a)}
                     </td>

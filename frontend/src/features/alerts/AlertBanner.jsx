@@ -1,6 +1,6 @@
 import Badge from '../../shared/components/Badge.jsx';
 import { number, time } from '../../shared/format.js';
-import { parameterLabel, parameterUnit } from './model.js';
+import { formatThreshold, parameterLabel, parameterUnit } from './model.js';
 
 /** Overview summary of open alert episodes; renders nothing when none are open. */
 export default function AlertBanner({ active, zone, onOpen }) {
@@ -21,8 +21,9 @@ export default function AlertBanner({ active, zone, onOpen }) {
           {active.map((a) => (
             <li key={a.id}>
               <Badge value={a.level} /> {parameterLabel(a.parameter)} since {time(a.openedAt, zone)}{' '}
-              · now {number(a.lastValue)} {parameterUnit(a)}, peak {number(a.peakValue)}{' '}
-              {parameterUnit(a)}
+              · now {number(a.lastValue)} {parameterUnit(a)}
+              {a.thresholdValue != null && ` (limit ${formatThreshold(a)})`}, peak{' '}
+              {number(a.peakValue)} {parameterUnit(a)}
               <small>{a.recommendation}</small>
             </li>
           ))}

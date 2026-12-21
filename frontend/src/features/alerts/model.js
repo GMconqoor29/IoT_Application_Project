@@ -1,4 +1,5 @@
 import { channels } from '../monitoring/model.js';
+import { number } from '../../shared/format.js';
 
 export const statusFilters = ['ALL', 'ACTIVE', 'RESOLVED'];
 
@@ -10,6 +11,15 @@ export function parameterLabel(parameter) {
 export function parameterUnit(alert) {
   const channel = channels.find((c) => c.key === alert.parameter);
   return channel ? channel.unit : alert.unit;
+}
+
+/** Formats the threshold bound crossed when the episode opened or escalated (FR-17). */
+export function formatThreshold(alert) {
+  if (alert.thresholdValue == null || !Number.isFinite(alert.thresholdValue)) {
+    return '—';
+  }
+  const op = alert.thresholdOperator === 'LTE' ? '≤' : '≥';
+  return `${op} ${number(alert.thresholdValue)} ${parameterUnit(alert)}`;
 }
 
 /** Builds the alerts query; the cursor already encodes the ordering position. */
